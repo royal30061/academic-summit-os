@@ -25,9 +25,26 @@ SS.finish = function () {
   if (!cur) return Promise.resolve(null);
   var mins = Math.round(SS.elapsed() / 60000), ok = SS.can(), id = cur.id, course = cur.course;
   var p = id
-    ? sb.rpc('sess_finish', { sid: id, mins: mins, ok: ok }).catch(function () {
-        return sb.from('study_sessions').update({ minutes: mins, valid: ok, ended_at: new Date().toISOString() }).eq('id', id);
-      })
+    ? Promise.resolve()
+        .then(function () {
+          return sb.rpc('sess_finish', { sid: id, mins: mins, ok: ok });
+        })
+        .then(function (r) {
+          if (r && r.error) throw r.error;
+          return r;
+        })
+        .catch(function () {
+          return Promise.resolve(
+            sb.from('study_sessions').update({
+              minutes: mins,
+              valid: ok,
+              ended_at: new Date().toISOString()
+            }).eq('id', id)
+          ).then(function (r) {
+            if (r && r.error) throw r.error;
+            return r;
+          });
+        })
     : Promise.resolve();
   return p.then(function () {
     if (ok) {
