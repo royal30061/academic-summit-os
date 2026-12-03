@@ -1,4 +1,4 @@
-/* Academic Summit - studyengine.js v10.1
+/* Academic Summit - studyengine.js v10
    Owner: turning notes into practice questions, and marking the answers.
    Pure logic: no screens, no network, no storage. Test it with: node tests/run.js
 
@@ -95,7 +95,7 @@ function pageToText(items, pageH) {
     if (blank) out.push('');
     out.push(text); prev = L; prevKind = kind;
   });
-  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return fixLigatures(out.join('\n').replace(/\n{3,}/g, '\n\n').trim());
 }
 function joinPages(pages) {
   var out = '';
@@ -140,6 +140,13 @@ function stem(w) {
 /* close alternatives that mean the same in student answers */
 var WEAK = {}; 'plus run make made give gave take took use used include includes show shows help lot real many much well way part also just only very'.split(' ').forEach(function (w) { WEAK[w] = 1; });
 var SYN_GROUPS = [
+  ['origin', 'source', 'root', 'cause', 'reason', 'basis'], ['original', 'first', 'primary', 'initial', 'earliest', 'ultimate', 'fundamental', 'basic'],
+  ['study', 'investigate', 'examine', 'explore', 'research', 'deal', 'concern', 'address'], ['show', 'indicate', 'reveal', 'demonstrate', 'illustrate'],
+  ['give', 'provide', 'supply', 'offer'], ['need', 'require'], ['part', 'component', 'element', 'constituent'], ['whole', 'entire', 'total', 'complete', 'totality'],
+  ['produce', 'create', 'generate', 'form'], ['change', 'alter', 'modify', 'transform'], ['keep', 'maintain', 'preserve', 'retain'], ['prevent', 'stop', 'block', 'hinder'],
+  ['allow', 'enable', 'permit'], ['important', 'key', 'major', 'main', 'central', 'crucial'], ['method', 'approach', 'technique', 'procedure'], ['idea', 'concept', 'notion'],
+  ['belief', 'view', 'opinion', 'position'], ['argue', 'claim', 'contend', 'assert'], ['reject', 'deny', 'refuse', 'dismiss'], ['meaning', 'significance'],
+  ['discipline', 'field', 'branch', 'subject'], ['exist', 'be', 'reality'], ['body', 'organ', 'tissue'], ['fight', 'defend', 'combat', 'resist'], ['harm', 'damage', 'injure'],
   /* general */
   ['sustained', 'continued', 'continuous', 'prolonged'],
   ['country', 'nation', 'state'], ['rise', 'increase', 'grow', 'growth', 'expand'], ['fall', 'decline', 'decrease', 'drop', 'shrink'],
@@ -282,11 +289,7 @@ function grade(user, ans, given, maxIdeas) {
     if (ok) { got += id.wt; hit.push(id.w); } else missed.push(id.w);
   });
   var score = got / total, flag = null, a = String(ans).toLowerCase().replace(/[\u2019]/g, "'"), u = String(user).toLowerCase().replace(/[\u2019]/g, "'");
-  /* Failed self/non-self recognition is the concept, not a polarity reversal. */
-  var negText = function (s) {
-    return String(s || '').replace(/\b(?:cannot|can't|unable to|inability to|failure to)\s+distinguish\b/gi, 'distinguish');
-  };
-  var negU = NEG.test(negText(u)), negA = NEG.test(negText(a));
+  var negU = NEG.test(u), negA = NEG.test(a);
   if (negU && !negA) { score = Math.min(score, 0.3); flag = 'negated'; }
   else if (negA && !negU) { score = Math.min(score, 0.55); flag = 'missing-not'; }
   var aS = {}, uS = {}; tokens(a).forEach(function (t) { aS[stem(t)] = 1; }); us.forEach(function (s) { uS[s] = 1; });
@@ -304,11 +307,11 @@ function checkAnswer(user, ans, given) { return grade(user, ans, given).verdict 
 /* ---------- 4. notes -> structure ---------- */
 var ADMIN = [/^Prepared\b.*\bPage\s+\d+(\s+of\s+\d+)?$/i, /^Page\s+\d+(\s+of\s+\d+)?$/i, /^[A-Z]{2,6}\s?\d{3,4}\b.*\b(Lecture\s+Notes?|Page\s+\d+)/i,
   /^(Lecture\s+Notes?|Course\s+Outline)\b/i, /^Section\s+\d+\s+of\s+\d+/i, /^Question\s+\d+\s+of\s+\d+/i, /^Shared by\b/i];
-var SKIP_ALL = /^(appendix\b|model\s+answers?\s+\d+\b)/i;
-var SKIP_SECTION = /^((sources?|references|bibliography|contents|table of contents|course outline|key terms|likely exam questions|conclusion in three lines|summary and outlook|learning objectives|overview|objectives)\s*$|(exam tip|strategic questions|why this matters|how to write|scope of the lecture)\b)/i;
+var SKIP_ALL = /^(appendix\b|model\s+answers?\s+\d+\b|(end\s?notes?|foot\s?notes?|works cited|bibliography|references?|reference list|further reading)\s*:?\s*$)/i;
+var SKIP_SECTION = /^((sources?|references|bibliography|contents|table of contents|course outline|key terms|likely exam questions|conclusion in three lines|summary and outlook|learning objectives|overview|objectives)\s*$|(exam tip|strategic questions|why this matters|how to write|scope of the lecture)\b|((revision|review|practice|exam|discussion|self[- ]assessment|study|tutor[- ]marked)\s+)?(questions?|quiz|exercises?|mcqs?|multiple choice( questions)?|assignments?|test yourself)\s*:?\s*$|key\s*words?\s*:?)/i;
 var SKIP_PARA = /^(next lecture|in this lecture|today,? we|this lecture|in conclusion|to conclude|we will|we are going to|class housekeeping|course guide|course aim|course objectives|working through this course|course materials|study units|textbooks and references|assessment|tutor[- ]marked assignment|facilitators?\/tutors?)\b/i;
 var GLOSSARY_HEAD = /\b(key concepts?|key terms?|concepts?|terms?|definitions?|glossary|vocabulary)\b/i;
-var BAD_TERM = /^(note|tip|exam tip|for analysis|russian view|western view|question|example|e\.g|link|core idea|why this matters|link to \w+|todo|source|sources|answer)\b|\bview$|^(results?|in return|summary|conclusion|key points?|features|evidence|claim|result)$/i;
+var BAD_TERM = /^(note|tip|exam tip|for analysis|russian view|western view|question|example|e\.g|link|core idea|why this matters|link to \w+|todo|source|sources|answer)\b|\bview$|^(results?|in return|summary|conclusion|key points?|features|evidence|claim|result|key\s*words?|abstract|introduction)$/i;
 
 function isHeading(line, prevBlank, nextLine) {
   var t = clip(line); if (!t || t.indexOf('\t') > -1) return false;
@@ -336,6 +339,7 @@ function parseBlocks(text) {
     if (!line.trim()) { flush(); prevBlank = true; continue; }
     if (ADMIN.some(function (r) { return r.test(clip(line)); })) continue;
     if (/^\d+\.\s.*\(pp?\.\s*\d/.test(clip(line))) continue;                 /* contents list entries */
+    if (/^\s*\d{1,3}\s*$/.test(line) || isCitationLine(line) || /^key\s*words?\s*:/i.test(clip(line))) continue;   /* footnote numbers, citations, keyword lines */
     if (line.indexOf('\t') > -1) {                                         /* table row, or the wrapped rest of one */
       if (para || bullet) flush();
       var wrapped = line.charAt(0) === '\u200b', cells = line.replace(/\u200b/g, '').split('\t').map(clip);
@@ -593,6 +597,7 @@ function cleanMaterial(text) {
 }
 /* an old stored question that is plainly broken (joined headings, page furniture, tab or bar characters) */
 function looksBroken(item) {
+  if (item && (!readableLine(item.q) || !readableLine(item.a))) return true;
   var q = String(item && item.q || ''), a = String(item && item.a || '');
   if (/[\t|\u2022]|\(cid:/.test(q + a)) return true;
   if (/^(November 2026|Lecture Today|COURSE OUTLINE)$/i.test(a.trim()) || /\b(COURSE OUTLINE|Lecture Notes)\b|\bLecture Today\b/.test(q + ' ' + a)) return true;
@@ -670,25 +675,6 @@ function questionTopic(q) {
   var m = s.match(/(?:meant by|about|for|of|does|is|are|was|were)\s+(.+)$/i);
   return m ? m[1].replace(/[?.]+$/, '').trim() : s;
 }
-function explainPrompt(q, kind) {
-  var s = String(q || '').trim(), topic = questionTopic(s), m;
-  if (kind === 'time' || kind === 'year' || kind === 'dated-fact' || /\bwhen\b/i.test(s)) return s;
-  m = s.match(/^Under [“"](.+?)[”"], what does the material say about (.+)\?$/i);
-  if (m) return 'Explain ' + m[2].replace(/[?.]+$/, '') + ' in your own words, with reference to ' + m[1] + '.';
-  m = s.match(/^According to the material, what is (?:meant by )?(.+)\?$/i);
-  if (m) return 'Explain ' + m[1].replace(/[?.]+$/, '') + ' in your own words.';
-  if (/^what is meant by\s+/i.test(s)) return 'Explain ' + topic + ' in your own words.';
-  if (/^what is\s+/i.test(s)) return 'Explain ' + topic + ' in your own words.';
-  if (/^in the table\b/i.test(s)) return 'Explain what the table shows about ' + topic + '.';
-  if (/^what does\b/i.test(s) || /^according to the material\b/i.test(s)) return 'Explain in your own words: ' + s.replace(/[?]$/, '') + '.';
-  return s;
-}
-function isAdvancedCandidate(item) {
-  var q = String(item.q || '').trim(), d = questionDemand(q, item.kind);
-  if (/^complete the statement|^fill in the blank|^what is meant by|^according to the material/i.test(q)) return false;
-  if (/\b(?:described outcome|this statement|this claim|the material says about)\b/i.test(q)) return false;
-  return (d === 'analyse' || d === 'compare' || d === 'evaluate') && /^(why|how|explain how|explain why|compare|contrast|evaluate|assess)\b/i.test(q);
-}
 function qaCandidates(text, level, max) {
   var QA = root.StudyQA;
   if (!QA || typeof QA.generate !== 'function') return [];
@@ -700,65 +686,7 @@ function qaCandidates(text, level, max) {
     });
   } catch (e) { return []; }
 }
-function questionsForAcademic(text, n, opts) {
-  opts = opts || {};
-  n = Math.max(1, Math.min(100, Number(n) || 8));
-  var resolved = resolveAcademicLevel(opts.courseCode || detectCourseCode(text), opts.studentLevel);
-  var sourceText = String(text || '').replace(/\uF0B4/g, '\n• ').replace(/\f/g, '\n');
-  var level = resolved.level, base = questionsForBase(sourceText, Math.min(100, n * 3)), extra = qaCandidates(sourceText, level, Math.min(60, n * 3)), advanced = level >= 300 ? advancedRelationCandidates(sourceText) : [];
-  var all = [], seen = {};
-  base.concat(extra, advanced).forEach(function (x) {
-    var k = String(x.q || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-    if (!k || seen[k]) return;
-    seen[k] = 1; all.push(x);
-  });
-  all = all.filter(function (x) {
-    var q = String(x.q || '').trim(), a = String(x.a || '').trim();
-    if (/\b[A-Z]{2,6}\s*[-/]?\s*[1-4]\d{2}\b/i.test(q)) return false;
-    if (/\b(?:UNIT|MODULE)\s+\d+\b/i.test(q)) return false;
-    if (/\b(?:ANSWERS? TO SAES|COURSE ALLOCATIONS|COURSE CONTENTS|LEARNING OUTCOMES)\b/i.test(q + ' ' + a)) return false;
-    if (/\b(?:and|or|of|the|a|an|to|in|from|with|between|for|at|by|as|is|are)\s*[?.]$/i.test(q)) return false;
-    if (/^complete the statement/i.test(q) && /^(?:made in this unit|you to the various|to you|in this unit|of this|the purpose in this unit)/i.test(a)) return false;
-    if (/^complete the statement:.*having introduced/i.test(q)) return false;
-    return true;
-  });
-  all.forEach(function (x) {
-    x.academicLevel = level;
-    x.demand = questionDemand(x.q, x.kind);
-    if (level === 200 && x.demand === 'recall') {
-      x.q = explainPrompt(x.q, x.kind);
-      x.demand = questionDemand(x.q, x.kind);
-    }
-  });
-  all = all.filter(function (x) {
-    var q = String(x.q || '').trim(), a = String(x.a || '').trim();
-    var flat = (q + ' ' + a).toLowerCase().replace(/[^a-z0-9]+/g, '');
-    if (/\b(?:and|or|of|the|a|an|to|in|from|with|between|for|at|by|as|is|are)\s*[?.]$/i.test(q)) return false;
-    if (/\b(?:UNIT|MODULE)\s+\d+\b/i.test(q)) return false;
-    if (flat.indexOf('answerstosaes') >= 0 || flat.indexOf('answertosaes') >= 0 || flat.indexOf('answersto saes') >= 0) return false;
-    if (/^explain (?:on top of all these points|equally important|first problem|implication of this assumption|the demands presented)\b/i.test(q)) return false;
-    if (/\bfgeodveerranl|\bm ent\b|\bhow true\b/i.test(q)) return false;
-    if (/^explain (?:questions|the demands presented|other essential reason)\b/i.test(q)) return false;
-    if (!goodQuestion(q, a)) return false;
-    return true;
-  });
-  if (level === 100) all = all.filter(function (x) { return questionDemand(x.q, x.kind) === 'recall'; });
-  else if (level >= 300) all = all.filter(isAdvancedCandidate);
-  all.sort(function (a, b) {
-    var aa = (Number(a.score) || 0) + (a.kind === 'essay' ? 25 : 0) + (a.kind === 'comparison' ? 8 : 0);
-    var bb = (Number(b.score) || 0) + (b.kind === 'essay' ? 25 : 0) + (b.kind === 'comparison' ? 8 : 0);
-    return bb - aa;
-  });
-  var out = all.slice(0, n);
-  out.forEach(function (x) { x.courseCode = opts.courseCode || detectCourseCode(text) || ''; });
-  out.notice = level >= 300 && !out.length ? 'The notes do not contain enough explicit causal, comparative or evaluative material to generate defensible higher-level questions. Add fuller arguments or model answers.' : '';
-  out.academicLevel = level;
-  out.levelResolution = resolved;
-  return out;
-}
 function goodQuestion(q, a) {
-  var promptText = String(q || '').trim();
-  if (/\b(?:is|are|was|were)\s+\w+\s+(?:leads? to|results? in)\b/i.test(promptText)) return false;
   if (goodQ(q, a)) return true;
   var prompt = String(q || '').trim(), answer = String(a || '').trim();
   if (!/^(why|how|explain how|explain why|compare|contrast|evaluate|assess)\b/i.test(prompt)) return false;
@@ -795,127 +723,249 @@ function hasCoherentLink(answer, expected, question, demand) {
   return { ok: required.every(function (x) { return found.indexOf(x) > -1; }), required: required, found: found };
 }
 function ocrConfidenceLabel(value) { var n = Number(value); return !isFinite(n) || n < 0 ? 'unknown' : (n < 55 ? 'low' : (n < 80 ? 'moderate' : 'high')); }
-function semanticNormalise(s) {
-  s = String(s || '').toLowerCase().replace(/[’‘]/g, "'");
-  /* Canonicalise equivalent descriptions of failed self/non-self recognition. */
-  s = s.replace(/(?:the )?(?:immune system )?(?:mistakes?|confuses?|misidentifies?)\s+(?:the )?(?:body'?s )?healthy (?:body )?(?:cells?|tissues?|body tissue)\s+(?:for|as)\s+(?:foreign material|foreign matter|foreign substances?|foreign invaders?|pathogens?)/g,
-    'cannot distinguish healthy cells from pathogens');
-  s = s.replace(/(?:the )?(?:body'?s )?(?:inability|failure) to distinguish\s+(?:its own )?healthy (?:body )?(?:cells?|tissues?)\s+from\s+(?:abnormal cells?\s+or\s+)?(?:foreign cells?\s+or\s+)?(?:foreign material|foreign matter|foreign substances?|pathogens?)/g,
-    'cannot distinguish healthy cells from pathogens');
-  s = s.replace(/(?:the immune system is )?(?:unable|not able) to distinguish\s+(?:its own )?healthy (?:body )?(?:cells?|tissues?)\s+from\s+(?:abnormal cells?\s+or\s+)?(?:foreign cells?\s+or\s+)?(?:foreign material|foreign matter|foreign substances?|pathogens?)/g,
-    'cannot distinguish healthy cells from pathogens');
-  s = s.replace(/(?:its own|the body'?s own) healthy (?:body )?(?:cells?|tissues?)/g, 'healthy cells');
-  s = s.replace(/foreign (?:material|matter|substances?|invaders?)/g, 'pathogens');
-  s = s.replace(/(?:body'?s own|its own) tissues?/g, 'healthy cells');
-  s = s.replace(/what guides/g, 'guiding principle');
-  s = s.replace(/principle that guides/g, 'guiding principle');
-  s = s.replace(/before ideology/g, 'ahead of ideology');
-  s = s.replace(/cannot tell (?:the )?(?:difference )?between (?:its own )?healthy cells? and (?:foreign material|pathogens?)/g,
-    'cannot distinguish healthy cells from pathogens');
-  return s;
+
+
+function checkAnswerAcademic(user, expected, opts) { return gradeAcademic(user, expected, opts).verdict === 'correct'; }
+/* ---------- v11: repair, readability, sanity ---------- */
+/* PDFs often lose the "fi/fl/ff" ligature glyphs, leaving "rst" for "first" or "veriable" for "verifiable".
+   Put them back using a list of common words, never by guessing. */
+var LIG_LIST = ('first find finding findings final finally finite infinite define defines defined definition definitions definite specific specifically specifics ' +
+  'scientific significant significance significantly verified verifiable verify identify identified identification classification classify classified justify justified ' +
+  'justification modify modification benefit benefits benefited effect effects effective effectively efficient efficiency efficiently difficult difficulty difficulties ' +
+  'different difference differences differentiate differentiation official officially officials affect affected affecting   offer offered offering offerings ' +
+  'office officer officers effort efforts suffice sufficient sufficiently artificial certificate conflict conflicts confine confined confirm confirmed field fields filter ' +
+  'fixed flow  fluid fluids influence influenced influences influential reflect reflected reflection reflections reflects flat flexible flexibility flag  ' +
+  'fluctuate fluctuation diffuse diffusion traffic sacrifice sacrifices afford  suffering suffered buffer offset offspring     ' +
+  'fiction fictional fiscal fission  unaffected inefficient insufficient reinforce reinforced reinforcement  refined refinement refinements notification ' +
+  'qualification qualifications qualified quantify quantification magnify magnified simplify simplified signify signified satisfy satisfied satisfaction specification ' +
+  'fundamental fundamentally profit profits profitable proficient proficiency prefix suffix affix   flaw flaws fleet   flourish flourished ' +
+  'inflation inflationary inflict inflicted conflicting trafficking staffing stuffed muffled shuffled baffled  ' +
+  'overflow outflow inflow influx reflex reflexes   confluence ' +
+  'metaphysical physiology').split(/\s+/);
+var LIG_MAP = (function () {
+  var map = {}, common = {};
+  STOPS.forEach(function (w) { common[w] = 1; });
+  ['not', 'rest', 'rest', 'nal', 'net', 'ten', 'tic', 'ice', 'cult'].forEach(function (w) { common[w] = 1; });
+  LIG_LIST.forEach(function (w) {
+    if (w.length < 5) return;
+    var s = w.replace(/ffi|ffl|fi|fl|ff/g, '');
+    if (s !== w && s.length >= 3 && !common[s]) map[s] = w;
+  });
+  return map;
+})();
+function fixLigatures(text) {
+  return String(text || '').replace(/\ufb00/g, 'ff').replace(/\ufb01/g, 'fi').replace(/\ufb02/g, 'fl').replace(/\ufb03/g, 'ffi').replace(/\ufb04/g, 'ffl')
+    .replace(/[A-Za-z]{3,}/g, function (w) {
+      var low = w.toLowerCase(), fix = LIG_MAP[low];
+      if (!fix) return w;
+      if (w === w.toUpperCase()) return fix.toUpperCase();
+      return /^[A-Z]/.test(w) ? fix.charAt(0).toUpperCase() + fix.slice(1) : fix;
+    });
+}
+/* Is this text real writing? Scans of handwriting come back as unreadable letters with few ordinary words. */
+function textQuality(text) {
+  var w = String(text || '').toLowerCase().match(/[a-z']+/g) || [], all = String(text || '').replace(/\s/g, '');
+  var stop = w.filter(function (x) { return STOP[x]; }).length / Math.max(1, w.length);
+  var alpha = (String(text || '').match(/[A-Za-z]/g) || []).length / Math.max(1, all.length);
+  var ok = w.length >= 15 && stop >= 0.10 && alpha >= 0.88;
+  return { words: w.length, stopShare: Math.round(stop * 100) / 100, letterShare: Math.round(alpha * 100) / 100, ok: ok };
+}
+function readableLine(s) {
+  var w = String(s || '').toLowerCase().match(/[a-z']+/g) || [];
+  if (w.length < 6) return true;
+  var stop = w.filter(function (x) { return STOP[x]; }).length;
+  var alpha = (String(s).match(/[A-Za-z]/g) || []).length / Math.max(1, String(s).replace(/\s/g, '').length);
+  return stop >= 1 && alpha >= 0.8;
+}
+function isCitationLine(t) {
+  t = clip(t);
+  if (/\b(ibid|opcit|op\.?\s?cit)\b/i.test(t)) return true;
+  if (/\b(1[5-9]\d\d|20\d\d)\b/.test(t) && /\bpp?\.\s?\d/.test(t)) return true;
+  if (/\b(Press|Publishers?|Publications?|Ltd\.?|Univ\.|Vol\.)\b/.test(t) && /\b(1[5-9]\d\d|20\d\d)\b/.test(t)) return true;
+  return false;
+}
+function cleanTopic(t) {
+  t = clip(String(t || '').replace(/[\u201c\u201d"?]/g, ''));
+  var w = t.split(/\s+/).filter(Boolean);
+  if (!w.length || w.length > 7) return false;
+  if (/[^A-Za-z0-9\s'\u2019()\-\/,.&:]/.test(t)) return false;
+  if (w.length === 1 && /^(important|key|main|major|common|various|several|general|basic|simple|different|similar|same|following|above|below|other|another|such|many|some)$/i.test(w[0])) return false;
+  if (/\b(who|whom|which|that|thus|thereof|herein)\b/i.test(t)) return false;
+  if (/^(of|and|or|to|in|by|as|is|are|way|meant|themes?|likes?|from|with|for|on|at|than|so|if)$/i.test(w[0])) return false;
+  if (/^(of|and|or|to|in|by|as|is|are|the|a|an|from|with|for|on|at|than)$/i.test(w[w.length - 1])) return false;
+  if (/\d/.test(t) && !/[A-Za-z]{3}/.test(t)) return false;
+  return true;
+}
+function saneQuestion(x) {
+  var q = String(x.q || ''), a = String(x.a || ''), s = q + ' ' + a, m;
+  if (!readableLine(q) || !readableLine(a)) return false;
+  if (isCitationLine(s) || /https?:\/\/|www\./i.test(s)) return false;
+  if (/\b[A-D]\.\s\S.*\b[B-D]\.\s\S/.test(a)) return false;                                  /* multiple-choice options */
+  if (/what is given (?:under .+ )?for\s+\d{1,3}\s*\??$/i.test(q) || /table shows about (?:given for|in )/i.test(q)) return false;
+  m = q.match(/what is given (?:under .+ )?for (.+?)\?$/i);
+  if (m) {
+    var lab = m[1].trim();
+    if (!/^(?:[A-Z\u00c0-\u024f]|\d{3,4}(?:\s*[-\u2013]\s*\d{1,4})?\b)/.test(lab) || words(lab) > 6 || /\b(which|about|by|that|whose|degenerates|divide|per)\b/i.test(lab) || /^\d+(?:\.\d+)?\s+(?:to|days?|h|hours?|million|%)/i.test(lab)) return false;   /* not a real row label: columns got mixed */
+  }
+  m = q.match(/what is given (?:under .+ )?for (.+?)\?$/i);
+  if (m && /^(region|number|name|names|bone|bones|structure|structures|description|feature|features|joint|type|types|term|item|items|function|functions|no\.?|s\/n|sn)$/i.test(m[1].trim())) return false;
+  var topicLabel = (q.match(/(?:meant by|say about|what is|explain)\s+(.+?)(?:\s+in your own words.*|\?|\.)?$/i) || [])[1];
+  if (topicLabel) topicLabel = topicLabel.replace(/^(?:meant by|about)\s+/i, '');
+  if (topicLabel && /^(key\s*words?|keywords?|abstract|introduction|conclusion|summary|references?|objectives?|aims?|outline|contents|overview)$/i.test(clip(topicLabel))) return false;   /* a label of the document, not a concept */
+  m = q.match(/^Explain (.+?) in your own words/i);
+  if (m && !cleanTopic(m[1].replace(/^meant by\s+/i, ''))) return false;
+  m = q.match(/meant by (.+?)\?$/i);
+  if (m && !cleanTopic(m[1])) return false;
+  m = q.match(/^According to the material, what is (.+?)\?$/i);
+  if (m && !cleanTopic(m[1])) return false;
+  if (/^(thus|that is|namely|i\.e\.?)\s*:/i.test(a) || /\u2026|\.\.\./.test(a)) return false;                  /* a quotation lead-in, not an answer */
+  m = q.match(/^Complete the statement: \u201c(.+?)\s*____/);
+  if (m && (words(m[1]) < 2 || /^(and|but|or|so|for him|he|she|it|they|this|that|these|those)\b/i.test(m[1]))) return false;
+  m = q.match(/^According to the material, what does (.+?) (?:state|hold|say|argue|claim|believe|mean)\?$/i);
+  if (m && (!cleanTopic(m[1]) || /^(while|whereas|although|though|since|because|but|and|some|many|most|paper|author|work|study|article|text|chapter|essay|material|it|he|she|they)\b/i.test(m[1]))) return false;
+  if (/^what happened in\b/i.test(q) && words(a) < 4) return false;
+  if (!/^(complete the statement|fill in the blank)/i.test(q) && (a.match(/[A-Za-z]{3,}/g) || []).length < 2) return false;
+  m = q.match(/^Fill in the blank:\s*(.+)$/i);
+  if (m && (!/^[A-Z0-9\u201c"(]/.test(m[1]) || !/[.!?\u201d"]$/.test(m[1].trim()) || words(m[1].replace(/_+/g, '')) < 6)) return false;   /* a fragment, not a sentence */
+  if (/\b(rst|veriable|denition|signicant|scientic)\b/i.test(s)) return false;                /* ligature damage that was not repaired */
+  return true;
+}
+
+/* ---------- v11: questions that need no grammar surgery ---------- */
+function claimOK(c) {
+  c = clip(c);
+  if (words(c) < 4 || words(c) > 30 || !readableLine(c)) return false;
+  if (/^(it|this|that|these|those|they|he|she|his|her|its|their|there|here|but|and|or|so|for him|for her|however|while|although|which|who)\b/i.test(c)) return false;
+  if (/^(be|is|are|was|were|has|have|had|can|will|would|should|could|may|might|given that|added to this|in other words|that is|as such|although|though|if|when|whereas|since)\b/i.test(c)) return false;
+  if (/\b(is|are|was|were|the|a|an|and|or|of|that|this|to|in|as|it|for|with|but|by|from|which|whose)$/i.test(stripEnd(c))) return false;   /* cut off mid-sentence */
+  if (/[a-z'\u201d)]\s+[A-Z][a-z]+\s+(?:is|are|was|were|calls?|sees?|says?|holds?|argues?|conceives?|states?)\b/.test(c.slice(c.indexOf(' ') + 1)) && words(c) > 12) return false;   /* two sentences run together */
+  if (/\u2026|\.\.\./.test(c)) return false;
+  return true;
+}
+function isAdvancedCandidate(item) {
+  if (item && item._relationGenerated) return true;
+  var q = String(item.q || '').trim(), d = questionDemand(q, item.kind);
+  if (/^complete the statement|^fill in the blank|^what is meant by|^according to the material/i.test(q)) return false;
+  if (/\b(?:described outcome|this statement|this claim|the material says about)\b/i.test(q)) return false;
+  return (d === 'analyse' || d === 'compare' || d === 'evaluate') && /^(why|how|explain how|explain why|compare|contrast|evaluate|assess)\b/i.test(q);
 }
 function advancedRelationCandidates(text) {
   var out = [], seen = {};
-  var normal = String(text || '').replace(/\uF0B4/g, '\n• ').replace(/\f/g, '\n');
-  parseBlocks(normal).forEach(function (b) {
+  parseBlocks(text).forEach(function (b) {
+    if (b.type === 'table') return;
     splitSentences(b.text || '').forEach(function (sentence) {
-      var s = clip(sentence).replace(/^[•\u2022\s]+/, ''), head = clip(b.head || ''), q = '', kind = '', m;
-      if (words(s) < 12 || words(s) > 75 || /^(?:NSC|POL|POS|FSS|GST)\s*\d{3,4}\b/i.test(s)) return;
-      if (/^elimination occurs when/i.test(s)) { q = 'Why does the elimination phase occur when immune cells recognise tumour-specific antigens?'; kind = 'cause'; }
-      else if (/^escape from the immune response occurs when/i.test(s)) { q = 'How can tumour cells escape immune detection by changing their antigens?'; kind = 'cause'; }
-      /* Explicit reasons. */
-      m = s.match(/^(.{8,115}?)\s+(?:because|since|due to|owing to)\s+(.{8,180})$/i);
-      if (m && !/^(it|this|that|they|these|those|there)\b/i.test(m[1])) {
-        var left = m[1].replace(/^(?:for example|however|moreover),?\s+/i, '').trim();
-        if (/^it is called/i.test(left) && /immune response/i.test(head)) q = 'Why is innate immunity described as innate?';
-        else if (/infants? have passive immunity/i.test(left)) q = 'Why do infants have passive immunity?';
-        else if (/passive immunity refers to transfer/i.test(left)) q = 'Why is passive immunity transferred from another individual?';
-        else if (/allergy is an inflammatory response/i.test(left)) q = 'Why can an allergic reaction produce inflammation?';
-        else q = 'Why does ' + stripEnd(left).replace(/^(?:the|a|an) /i, '') + ' occur?';
-        kind = 'cause';
-      }
-      /* Explicitly stated causes, including autoimmune disease. */
+      var s = clip(sentence).replace(/^[\u2022\s]+/, '').replace(/^(?:For example|For instance|However|Moreover|Furthermore|In addition|Thus|Therefore|Also|Generally),?\s+/i, ''), q = '', kind = '', m, head = clip(b.head || '');
+      s = upFirst(s);
+      if (words(s) < 12 || words(s) > 70 || isCitationLine(s) || !readableLine(s)) return;
+      m = s.match(/^(.{12,150}?),?\s+(?:because|since|due to|owing to)\s+(.{8,180})$/i);
+      if (m && claimOK(m[1])) { q = 'The material states: \u201c' + stripEnd(m[1]) + '\u201d. What reason does it give?'; kind = 'cause'; }
       if (!q) {
-        m = s.match(/^(.{5,90}?)\s+(?:is|are) caused by\s+(.{8,180})$/i);
-        if (m && !/^(it|this|that|they|these|those)\b/i.test(m[1])) { q = 'Why does ' + stripEnd(m[1]).toLowerCase() + ' occur?'; kind = 'cause'; }
+        m = s.match(/^(.{5,90}?)\s+(?:is|are|was|were) caused by\s+(.{8,180})$/i);
+        if (m && nounish(m[1])) { q = 'What does the material give as the cause of ' + stripEnd(m[1]).replace(/^(?:the|a|an)\s+/i, 'the ') + '?'; kind = 'cause'; }
       }
       if (!q) {
-        m = s.match(/^(.{5,90}?)\s+(?:can be caused by|are often caused by)\s+(.{8,180})$/i);
-        if (m) { q = 'Which factors can cause ' + stripEnd(m[1]) + '?'; kind = 'cause'; }
+        m = s.match(/^(.{12,120}?)\s+(?:leads? to|led to|results? in|resulted in)\s+(.{8,160})$/i);
+        if (m && claimOK(m[1]) && words(m[2]) >= 3) { q = 'Explain the link the material draws between \u201c' + stripEnd(m[1]) + '\u201d and \u201c' + stripEnd(m[2]) + '\u201d.'; kind = 'cause'; }
       }
-      /* Effects and consequences. */
       if (!q) {
-        m = s.match(/^(.{8,115}?)\s+(?:leads? to|results? in|causes?)\s+(.{8,180})$/i);
-        if (m && !/^(it|this|that|they|these|those)\b/i.test(m[1])) { q = 'Explain how ' + stripEnd(m[1]) + ' leads to ' + stripEnd(m[2]) + '.'; kind = 'cause'; }
+        m = s.match(/^(.{10,140}?),?\s+(?:whereas|while|unlike|in contrast to)\s+(.{10,140})$/i);
+        if (m && claimOK(m[1]) && claimOK(m[2])) { q = 'The material contrasts \u201c' + stripEnd(m[1]) + '\u201d with \u201c' + stripEnd(m[2]) + '\u201d. Explain the difference.'; kind = 'comparison'; }
       }
-      /* Condition -> outcome, allowing commas inside a detailed condition. */
       if (!q) {
-        m = s.match(/^when\s+(.+),\s+(.{8,150})$/i);
-        if (m && (!/^(it|this|that|they|these|those|for example)\b/i.test(m[2]) || /patient.?s immune system is not functioning/i.test(m[1]))) {
-          var condition = stripEnd(m[1]), outcome = stripEnd(m[2]);
-          if (/lymphatic system is damaged/i.test(condition) && /lymph.*backs up/i.test(outcome)) q = 'Why does lymph back up when the lymphatic system is damaged?';
-          else if (/patient.?s immune system is not functioning/i.test(condition)) q = 'Why does impaired immune function increase a patient’s risk of infection?';
-          else if (/immune system has an exaggerated or inappropriate response/i.test(condition)) q = 'Why does hypersensitivity occur when the immune system encounters an antigen or allergen?';
-          else if (/adaptive immune response/i.test(outcome)) q = 'Why is the adaptive immune response activated when innate immunity is insufficient?';
-          else if (/^elimination occurs/i.test(outcome)) q = 'Why does the elimination phase occur when immune cells recognise tumour-specific antigens?';
-          else if (/^escape from the immune response occurs/i.test(outcome)) q = 'How can tumour cells escape immune detection by changing their antigens?';
-          else if (/mast cells/i.test(condition)) q = 'How do mast cells trigger an immune response when they detect an antigen?';
-          else q = 'Explain what happens when ' + condition + '.';
-          kind = 'cause';
-        }
+        m = s.match(/^(?:if|when)\s+(.{12,120}?),\s+(.{10,150})$/i);
+        if (m && claimOK(upFirst(m[1])) && words(m[2]) >= 4 && !/^(it|this|that|they|these|those)\b/i.test(m[2])) { q = 'Explain what the material says happens when \u201c' + stripEnd(m[1]) + '\u201d.'; kind = 'cause'; }
       }
-      /* A process activated by a stated condition. */
-      if (!q) {
-        m = s.match(/^(.{8,100}?)\s+when\s+(.{8,120})$/i);
-        if (m && /\b(?:activated|triggered|released|attacks?|responds?|increases?|decreases?|develops?|occurs?|happens?)\b/i.test(m[1])) {
-          var process = stripEnd(m[1]), trigger = stripEnd(m[2]);
-          if (/adaptive immune response/i.test(process)) q = 'Why is the adaptive immune response activated when innate immunity is insufficient?';
-          else if (/hypersensitivity/i.test(process)) q = 'Why does hypersensitivity occur when the immune system encounters an antigen or allergen?';
-          else q = 'How does ' + process + ' respond when ' + trigger + '?';
-          kind = 'cause';
-        }
-      }
-      /* Explicit contrast, with the two subjects named in the prompt. */
-      if (!q) {
-        m = s.match(/^(.{8,150}?)\s*,?\s+whereas\s+(.{8,150})$/i);
-        if (m) {
-          var leftSubject = m[1].match(/^(?:the )?([A-Za-z][A-Za-z-]{0,25}(?:\s+[A-Za-z][A-Za-z-]{0,25}){0,2})\s+(?:undergoes|produces|contains|is|are|has|have|uses|requires|develops|matures|leaves|destroys|performs)\b/i);
-          var rightSubject = m[2].match(/^(?:the )?([A-Za-z][A-Za-z-]{0,25}(?:\s+[A-Za-z][A-Za-z-]{0,25}){0,2})(?:,\s+called\s+[^,]+,)?\s+(?:undergoes|produces|contains|is|are|has|have|uses|requires|develops|matures|leaves|destroys|performs)\b/i);
-          if (leftSubject && rightSubject) { q = 'How does ' + leftSubject[1] + ' development differ from ' + rightSubject[1] + ' development?'; kind = 'comparison'; }
-        }
-      }
-      /* Result linked by so: phrase the question around the mechanism, not an unnamed outcome. */
-      if (!q) {
-        m = s.match(/^(.{8,130}?)\s*,?\s+so\s+(.{8,150})$/i);
-        if (m) {
-          var first = m[1].replace(/^(?:however|therefore|thus),?\s+/i, '').trim(), second = stripEnd(m[2]);
-          if (/antibodies can.t create memory cells/i.test(first)) q = 'Why does passive immunity fail to create long-term immune memory?';
-          else if (/breast milk also contains antibodies/i.test(first)) q = 'How does breast milk extend passive immunity in infants?';
-          else if (/pathogens can mutate and change the shape of their antigens/i.test(first)) q = 'How can antigen mutation allow pathogens to evade immune recognition?';
-          else if (/tonsils, adenoids, and appendix/i.test(first)) q = 'Why is lymphoid tissue located in the tonsils, adenoids, and appendix?';
-          else if (/these chemicals cause/i.test(first)) q = 'How do inflammatory chemicals produce swelling?';
-          else q = 'Explain how ' + stripEnd(first) + ' leads to ' + second + '.';
-          kind = 'cause';
-        }
-      }
-      if (!q || words(q) < 5 || words(q) > 28 || words(s) < 12 || words(s) > 75 || /\b(?:course allocations|learning outcomes|course contents|answers? to saes)\b/i.test(q + ' ' + s)) return;
-      if (kind === 'comparison' && !/\b(whereas|while|unlike|in contrast)\b/i.test(s)) return;
-      if (kind === 'cause' && !/\b(because|due to|caused by|leads? to|results? in|so|when|producing|resulting in)\b/i.test(s)) return;
-      var k = q.toLowerCase() + '|' + s.toLowerCase();
+      if (!q || words(q) < 6 || words(q) > 45) return;
+      var k = q.toLowerCase();
       if (seen[k]) return; seen[k] = 1;
-      out.push({ q: q, a: s, kind: kind, level: 'analyse', src: s, score: 18, _relationGenerated: true });
+      out.push({ q: q, a: s, kind: kind, level: 'analyse', src: s, score: 18, head: head, _relationGenerated: true });
     });
   });
   return out;
 }
-
+function semanticNormalise(s) {
+  s = String(s || '').toLowerCase().replace(/[\u2019\u2018]/g, "'");
+  s = s.replace(/\bisn't\b/g, 'is not').replace(/\baren't\b/g, 'are not').replace(/\bcan't\b/g, 'cannot').replace(/\bdon't\b/g, 'do not').replace(/\bdoesn't\b/g, 'does not').replace(/\bwon't\b/g, 'will not');
+  s = s.replace(/\b(?:due to|owing to|as a result of|on account of|since)\b/g, 'because').replace(/\beverything\b/g, 'all things').replace(/\banything\b/g, 'any thing').replace(/\bsomething\b/g, 'some thing');
+  return s;
+}
+function explainPrompt(q, kind, ans) {
+  var s = String(q || '').trim(), m;
+  if (ans !== undefined && words(ans) < 8) return s;                        /* a short fact is recalled, not explained */
+  if (kind === 'time' || kind === 'year' || kind === 'dated-fact' || /\bwhen\b/i.test(s)) return s;
+  m = s.match(/^Under [\u201c"](.+?)[\u201d"], what does the material say about (.+)\?$/i);
+  if (m && cleanTopic(m[2])) return 'Explain ' + m[2].replace(/[?.]+$/, '') + ' in your own words' + (m[1] === m[1].toUpperCase() ? '.' : ', with reference to ' + m[1] + '.');
+  m = s.match(/^According to the material, what is (?:meant by )?(.+)\?$/i);
+  if (m && cleanTopic(m[1])) return 'Explain ' + m[1].replace(/[?.]+$/, '') + ' in your own words.';
+  m = s.match(/^What is meant by (.+)\?$/i);
+  if (m && cleanTopic(m[1])) return 'Explain ' + m[1] + ' in your own words.';
+  m = s.match(/^What is (.+)\?$/i);
+  if (m && cleanTopic(m[1])) return 'Explain ' + m[1] + ' in your own words.';
+  return s;                                                                  /* leave it alone rather than build a broken prompt */
+}
+function questionsForAcademic(text, n, opts) {
+  opts = opts || {};
+  n = Math.max(1, Math.min(100, Number(n) || 8));
+  var raw = String(text || '');
+  var resolved = resolveAcademicLevel(opts.courseCode || detectCourseCode(raw), opts.studentLevel), level = resolved.level;
+  var out = [], notice = '';
+  function done(list) { list.notice = notice; list.academicLevel = level; list.levelResolution = resolved; list.courseCodeUsed = opts.courseCode || detectCourseCode(raw) || ''; return list; }
+  var sourceText = fixLigatures(raw.replace(/\uF0B4/g, '\n\u2022 ').replace(/\f/g, '\n'));
+  var tq = textQuality(sourceText);
+  if (!tq.ok) {
+    notice = tq.words < 15 ? 'These notes are too short to make questions from.' : 'This text looks like a scan or handwriting that could not be read reliably, so no questions were made. Check and correct the text first.';
+    return done(out);
+  }
+  var base = questionsForBase(sourceText, Math.min(100, n * 3)), extra = qaCandidates(sourceText, level, Math.min(60, n * 3));
+  var advanced = level >= 300 ? advancedRelationCandidates(sourceText) : [];
+  var all = [], seen = {};
+  base.concat(extra, advanced).forEach(function (x) {
+    var k = String(x.q || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!k || seen[k]) return;
+    seen[k] = 1; all.push(x);
+  });
+  all = all.filter(function (x) {
+    var q = String(x.q || '').trim(), a = String(x.a || '').trim();
+    if (/\b[A-Z]{2,6}\s*[-/]?\s*[1-4]\d{2}\b/i.test(q)) return false;
+    if (/\b(?:UNIT|MODULE)\s+\d+\b/i.test(q)) return false;
+    if (/\b(?:ANSWERS? TO SAES|COURSE ALLOCATIONS|COURSE CONTENTS|LEARNING OUTCOMES)\b/i.test(q + ' ' + a)) return false;
+    if (/\b(?:and|or|of|the|a|an|to|in|from|with|between|for|at|by|as|is|are)\s*[?.]$/i.test(q)) return false;
+    return saneQuestion(x);
+  });
+  all.forEach(function (x) {
+    x.academicLevel = level;
+    x.demand = questionDemand(x.q, x.kind);
+    if (level >= 200 && x.demand === 'recall' && !/^complete the statement|^fill in the blank/i.test(x.q)) {
+      var p = explainPrompt(x.q, x.kind, x.a);
+      if (p !== x.q) { x.q = p; x.demand = questionDemand(p, x.kind); }
+    }
+  });
+  all = all.filter(saneQuestion);
+  if (level === 100) all = all.filter(function (x) { return x.demand === 'recall'; });
+  else if (level >= 300) {
+    /* Higher levels: reasoning questions first; otherwise explain-in-your-own-words, marked on core ideas and links, never on copying. */
+    all = all.filter(function (x) { return isAdvancedCandidate(x) || (x.demand === 'understand' && /^explain\b/i.test(x.q)); });
+  }
+  all.sort(function (a, b) {
+    var aa = (Number(a.score) || 0) + (a.kind === 'essay' ? 25 : 0) + (a.kind === 'comparison' ? 8 : 0) + (level >= 300 && isAdvancedCandidate(a) ? 12 : 0);
+    var bb = (Number(b.score) || 0) + (b.kind === 'essay' ? 25 : 0) + (b.kind === 'comparison' ? 8 : 0) + (level >= 300 && isAdvancedCandidate(b) ? 12 : 0);
+    return bb - aa;
+  });
+  out = all.slice(0, n);
+  out.forEach(function (x) { x.courseCode = opts.courseCode || detectCourseCode(raw) || ''; });
+  if (!out.length) {
+    notice = tq.words < 120 ? 'These notes are too short or too much of an outline to make questions from. Add the explanations, not only the headings.' :
+      level >= 300 ? 'The notes do not state enough reasons, comparisons or explanations to ask higher-level questions fairly. Add fuller arguments or model answers.' :
+      'No statement in these notes was clear enough to turn into a question. Notes with definitions, explanations or full sentences work best.';
+  }
+  return done(out);
+}
 function gradeAcademic(user, expected, opts) {
   opts = opts || {};
   var question = typeof opts === 'string' ? opts : (opts.question || '');
   var courseCode = opts.courseCode || detectCourseCode(opts.source || '');
-  var resolved = resolveAcademicLevel(courseCode, opts.studentLevel);
-  var level = resolved.level, demand = opts.demand || questionDemand(question, opts.kind);
-  var base, QA = root.StudyQA;
+  var resolved = resolveAcademicLevel(courseCode, opts.studentLevel), level = resolved.level;
+  var demand = opts.demand || questionDemand(question, opts.kind), base, QA = root.StudyQA;
   if (opts.kind === 'essay' || opts.kind === 'list') {
     try {
       if (QA && typeof QA.grade === 'function') {
@@ -925,41 +975,50 @@ function gradeAcademic(user, expected, opts) {
     } catch (e) {}
   }
   if (!base) {
-    var old = grade(semanticNormalise(user), semanticNormalise(expected), question, level >= 300 ? 50 : 10);
+    var old = grade(semanticNormalise(user), semanticNormalise(expected), question, 10);
     base = { score: old.score, hit: old.hit || [], missed: old.missed || [], flag: old.flag || null };
   }
   var score = Number(base.score) || 0, flag = base.flag || null, policyFlags = base.flags ? base.flags.slice() : [];
-  var missingIdeas = !!(base.missed && base.missed.length);
-  if (level >= 300 && missingIdeas) { score = Math.min(score, 0.98); flag = flag || 'missing-key-ideas'; policyFlags.push('missing-key-ideas'); }
-  var thresholds = level === 100 ? { pass: 0.50, partial: 0.25 } :
-    level === 200 ? { pass: 0.70, partial: 0.25 } :
-    level === 300 ? { pass: 0.99, partial: 0.55 } : { pass: 0.99, partial: 0.60 };
-  if (level === 200 && tokens(expected).length <= 6) thresholds.partial = 0.38; /* short formula-like phrases need a stronger match */
-  thresholds.pass = Math.max(0.35, Math.min(1, thresholds.pass + resolved.adjustment));
-  thresholds.partial = Math.max(0.15, Math.min(thresholds.pass - 0.05, thresholds.partial + resolved.adjustment));
+  /* The ideas the answer cannot do without: the most important few, not every word. */
+  var ideas = keyIdeas(semanticNormalise(expected), question, 10).slice().sort(function (a, b) { return b.wt - a.wt || a.n - b.n; });
+  var coreN = Math.min(4, Math.max(1, Math.ceil(ideas.length / 3))), core = ideas.slice(0, coreN).map(function (x) { return x.w; });
+  var missedSet = {}; (base.missed || []).forEach(function (w) { missedSet[w] = 1; });
+  var coreMissed = core.filter(function (w) { return missedSet[w]; });
   var links = hasCoherentLink(user, expected, question, demand);
   var toks = tokens(user), stopCount = toks.filter(function (t) { return STOP[t]; }).length;
-  var keywordPile = level >= 300 && toks.length >= 4 && stopCount / toks.length < 0.08;
-  if (keywordPile) { score = Math.min(score, 0.45); flag = flag || 'keyword-pile'; policyFlags.push('keyword-pile'); }
-  if (level >= 300 && !links.ok) { score = Math.min(score, 0.65); flag = flag || 'missing-relationship'; policyFlags.push('missing-relationship'); }
-  var verbatim = level === 400 && (demand === 'analyse' || demand === 'compare' || demand === 'evaluate') && orderedSimilarity(user, expected) >= 0.82;
-  if (verbatim) { score = Math.min(score, 0.65); flag = flag || 'verbatim-recall'; policyFlags.push('verbatim-recall'); }
+  /* A list of the right words is not an explanation, at any level. */
+  var pile = toks.length >= 4 && stopCount / toks.length < 0.08;
+  var verbatim = level >= 300 && orderedSimilarity(user, expected) >= 0.82;
+  if (verbatim && level >= 400) { score = Math.min(score, 0.65); flag = flag || 'verbatim-recall'; policyFlags.push('verbatim-recall'); }
+  else if (verbatim) policyFlags.push('verbatim-recall');
+  var T = level === 100 ? { pass: 0.50, partial: 0.25, needCore: false, needLink: false } :
+          level === 200 ? { pass: 0.66, partial: 0.30, needCore: false, needLink: false } :
+          level === 300 ? { pass: 0.75, partial: 0.45, needCore: true, needLink: true } : { pass: 0.80, partial: 0.50, needCore: true, needLink: true };
+  if (level === 200 && tokens(expected).length <= 6) T.partial = 0.38;
+  var thresholds = { pass: Math.max(0.35, Math.min(1, T.pass + resolved.adjustment)), partial: 0, needCore: T.needCore, needLink: T.needLink, core: core };
+  thresholds.partial = Math.max(0.15, Math.min(thresholds.pass - 0.05, T.partial + resolved.adjustment));
+  if (pile) { score = Math.min(score, Math.max(0, thresholds.pass - 0.01)); flag = flag || 'keyword-pile'; policyFlags.push('keyword-pile'); }
+  var gates = [];
+  if (T.needCore && coreMissed.length) { gates.push('missing-key-ideas'); }
+  if (T.needLink && !links.ok) { gates.push('missing-relationship'); }
+  gates.forEach(function (g) { flag = flag || g; policyFlags.push(g); });
   var verdict = score >= thresholds.pass ? 'correct' : (score >= thresholds.partial ? 'partial' : 'wrong');
-  if (level >= 300 && score < 0.99 && verdict === 'correct') verdict = 'partial';
+  if (verdict === 'correct' && gates.length) verdict = 'partial';      /* right words, but a required idea or link is missing */
   var credit = score;
   if (level === 100) {
     if (score >= 0.5) credit = 0.75 + (score - 0.5) * 0.5;
     else if (score >= 0.25) credit = 0.25 + (score - 0.25) * 2;
   }
-  return { score: Math.round(score * 100) / 100, coverage: Math.round(score * 100) / 100, credit: Math.round(credit * 100) / 100, verdict: verdict, hit: base.hit, missed: base.missed,
-    flag: flag, flags: policyFlags.length ? policyFlags : [flag].filter(Boolean), level: level, courseLevel: resolved.courseLevel,
-    studentLevel: resolved.studentLevel, levelAdjustment: resolved.adjustment, demand: demand,
-    links: links, verbatim: verbatim, thresholds: thresholds };
+  if (verdict === 'partial' && gates.length) credit = Math.min(credit, 0.6);
+  return { score: Math.round(score * 100) / 100, coverage: Math.round((Number(base.score) || 0) * 100) / 100, credit: Math.round(credit * 100) / 100, verdict: verdict,
+    hit: base.hit, missed: base.missed, coreMissed: coreMissed, flag: flag, flags: policyFlags.length ? policyFlags : [flag].filter(Boolean),
+    level: level, courseLevel: resolved.courseLevel, studentLevel: resolved.studentLevel, levelAdjustment: resolved.adjustment, demand: demand,
+    links: links, verbatim: verbatim, thresholds: thresholds,
+    needsReview: verdict === 'partial' && level >= 300 && score >= 0.5 };   /* the rules cannot be sure: send to a lecturer or an AI second opinion */
 }
 
-function checkAnswerAcademic(user, expected, opts) { return gradeAcademic(user, expected, opts).verdict === 'correct'; }
-var API = { pdfToText: pdfToText, pageToText: pageToText, joinPages: joinPages, parseBlocks: parseBlocks, questionsFor: questionsForAcademic, questionsForBase: questionsForBase, questionsForAcademic: questionsForAcademic, grade: gradeAcademic, gradeBase: grade, gradeAcademic: gradeAcademic,
-  checkAnswer: checkAnswer, checkAnswerAcademic: checkAnswerAcademic, checkAnswerBase: checkAnswer, keyIdeas: keyIdeas, cleanMaterial: cleanMaterial, looksBroken: looksBroken, goodQuestion: goodQuestion, resolveAcademicLevel: resolveAcademicLevel, courseLevelFromCode: courseLevelFromCode, configurePolicy: configurePolicy, getStudentLevel: configuredStudentLevel, semanticNormalise: semanticNormalise, ocrConfidenceLabel: ocrConfidenceLabel, version: 10.1 };
+var API = { advancedRelationCandidates: advancedRelationCandidates, isAdvancedCandidate: isAdvancedCandidate, fixLigatures: fixLigatures, textQuality: textQuality, saneQuestion: saneQuestion, isCitationLine: isCitationLine, version: 11, pdfToText: pdfToText, pageToText: pageToText, joinPages: joinPages, parseBlocks: parseBlocks, questionsFor: questionsForAcademic, questionsForBase: questionsForBase, questionsForAcademic: questionsForAcademic, grade: gradeAcademic, gradeBase: grade, gradeAcademic: gradeAcademic,
+  checkAnswer: checkAnswer, checkAnswerAcademic: checkAnswerAcademic, checkAnswerBase: checkAnswer, keyIdeas: keyIdeas, cleanMaterial: cleanMaterial, looksBroken: looksBroken, goodQuestion: goodQuestion, resolveAcademicLevel: resolveAcademicLevel, courseLevelFromCode: courseLevelFromCode, configurePolicy: configurePolicy, getStudentLevel: configuredStudentLevel, semanticNormalise: semanticNormalise, ocrConfidenceLabel: ocrConfidenceLabel, version: 11 };
 if (typeof module !== 'undefined' && module.exports) module.exports = API;
 else {
   root.StudyEngine = API;

@@ -1,5 +1,13 @@
 # Changelog
 
+## Study engine v11
+- **Questions are cleaner on real documents.** Endnotes, references, revision-quiz pages, keyword lines and course-info slides are never used. Broken fragments, mis-read table labels and symbol junk are filtered. Missing fi/fl glyphs in PDFs are repaired (first, verifiable, definition).
+- **No rules written for particular documents.** The hard-coded immune-system questions and phrase rewrites were removed; everything is generic.
+- **Higher levels get real reasoning questions:** "The material states ... What reason does it give?", contrasts, links, and explain-in-your-own-words for 300/400 level. No grammar surgery on sentences.
+- **Marking by level:** 100 level lenient; 200 key ideas; 300/400 must include the core ideas and the relationship, and copying the notes is not full marks at 400. A list of right words never passes. Close paraphrases at 300/400 are marked partial and flagged `needsReview` for a lecturer or AI second opinion.
+- **Handwritten scans and unreadable text** make no questions and say why. Notes too short or only an outline say why too.
+- Touches attendance tables or functions: no.
+
 ## Profile page
 - Tapping the avatar opens one tidy Profile page (Profile, Preferences, Privacy and support, Sign out) instead of the long stacked settings screen. Every existing action is still there: personal and academic information, notifications, theme and dashboard style, privacy policy, data download and backup, support, FAQ, install, admin panel. Anything unknown from the old screen appears under "More settings".
 - The CGPA/trajectory screen is unchanged and reachable from "Academic record".
