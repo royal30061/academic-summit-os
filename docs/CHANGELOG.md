@@ -1,5 +1,9 @@
 # Changelog
 
+## Demote a lecturer back to student
+- **Admin Panel > Demote works again.** It calls the server function admin_demote_lecturer (sql/22) instead of writing profiles.role from the phone, which the database refuses. Admins only; attendance history is kept.
+- Touches attendance tables or functions: no.
+
 ## Study engine v11
 - **Questions are cleaner on real documents.** Endnotes, references, revision-quiz pages, keyword lines and course-info slides are never used. Broken fragments, mis-read table labels and symbol junk are filtered. Missing fi/fl glyphs in PDFs are repaired (first, verifiable, definition).
 - **No rules written for particular documents.** The hard-coded immune-system questions and phrase rewrites were removed; everything is generic.

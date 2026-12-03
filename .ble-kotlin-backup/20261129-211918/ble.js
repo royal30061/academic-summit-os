@@ -1,0 +1,150 @@
+/* Academic Summit - ble.js v6
+   Kotlin native BLE bridge + stable device identity fallback.
+   Existing five-digit and QR attendance flows are untouched.
+*/
+(function () {
+  if (window.__asBle && window.__asBle !== '5') return;
+  window.__asBle = '6';
+
+  var SVC = '0000fe61-0000-1000-8000-00805f9b34fb';
+  var ROTATE_MS = 45000, MAX_LECTURE_MS = 4 * 3600 * 1000;
+  var CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  var DEFAULT_THRESHOLD = -72;
+
+  function client() {
+    try { if (typeof sb !== 'undefined' && sb && sb.rpc) return sb; } catch (e) {}
+    return window.sb || (window.supabase && window.supabase.rpc ? window.supabase : null) || (window.AS && window.AS.sb) || null;
+  }
+  function rpc(name, args) {
+    var c = client();
+    if (!c || !c.rpc) return Promise.reject(new Error('Nearby check-in is starting up. Please wait a moment and try again.'));
+    return Promise.resolve(c.rpc(name, args)).then(function (r) {
+      if (r.error) throw new Error(r.error.message || String(r.error));
+      return r.data;
+    });
+  }
+  function plug() {
+    try {
+      var C = window.Capacitor; if (!C) return null;
+      if (C.isNativePlatform && !C.isNativePlatform()) return null;
+      if (C.isPluginAvailable && !C.isPluginAvailable('BleProximity')) return null;
+      return C.registerPlugin ? C.registerPlugin('BleProximity') : (C.Plugins && C.Plugins.BleProximity) || null;
+    } catch (e) { return null; }
+  }
+  function token6() {
+    var buf = new Uint8Array(6), s = '';
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(buf);
+    else for (var j = 0; j < 6; j++) buf[j] = Math.floor(Math.random() * 256);
+    for (var i = 0; i < 6; i++) s += CHARS[buf[i] % CHARS.length];
+    return s;
+  }
+  function deviceId() {
+    // AS.deviceHash remains authoritative when the app has already created one.
+    try {
+      var existing = window.AS && window.AS.deviceHash;
+      if (typeof existing === 'string' && existing.trim().length >= 16) return existing.trim();
+    } catch (e) {}
+    // Older builds did not always initialise as_device before BLE marking. Create a persistent
+    // random installation identifier rather than sending null and failing the server guard.
+    try {
+      var stored = localStorage.getItem('as_device');
+      if (typeof stored === 'string' && stored.length >= 16) return stored;
+      var bytes = new Uint8Array(24);
+      if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(bytes);
+      else for (var i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+      var id = Array.prototype.map.call(bytes, function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+      localStorage.setItem('as_device', id);
+      return id;
+    } catch (e) {
+      if (!window.__asBleDeviceFallback) window.__asBleDeviceFallback = token6() + token6() + token6();
+      return window.__asBleDeviceFallback;
+    }
+  }
+  function offlineErr(e) { return !navigator.onLine || (e && /fetch|network|failed to/i.test(e.message || '')); }
+  function toast(m, t) { try { if (typeof showToast === 'function') return showToast(m, t); } catch (e) {} }
+
+  function pill(txt, onTap) {
+    var el = document.getElementById('asBlePill');
+    if (!txt) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement('div'); el.id = 'asBlePill';
+      el.style.cssText = 'position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);left:50%;transform:translateX(-50%);z-index:99998;' +
+        'background:#064E3B;color:#D1FAE5;border:1px solid #34D399;border-radius:999px;padding:7px 14px;font:700 12px/1 system-ui;box-shadow:0 4px 14px rgba(0,0,0,.35)';
+      document.body.appendChild(el);
+    }
+    el.textContent = txt; el.onclick = onTap || null; el.style.cursor = onTap ? 'pointer' : 'default';
+  }
+
+  /* ---------- lecturer ---------- */
+  var L = { id: null, timer: null, stopAt: 0 };
+  function advertise() {
+    var p = plug(); if (!p || !L.id) return;
+    if (Date.now() > L.stopAt) return window.ASBleLecturerStop();
+    var t = token6();
+    Promise.resolve(p.stopAdvertising()).catch(function () {})
+      .then(function () { return p.startAdvertising({ service: SVC, data: t }); })
+      .then(function () { return rpc('ble_rotate_token', { p_session: L.id, p_token: t }); })
+      .then(function () { pill('Nearby check-in is on - tap to stop', window.ASBleLecturerStop); })
+      .catch(function (e) {
+        pill(null); try { p.stopAdvertising(); } catch (x) {}
+        try { window.__asBleLast = { at: Date.now(), reason: String((e && e.message) || e) }; } catch (x) {}
+        if (!L.warned) { L.warned = true; toast(/bluetooth|permission|nearby/i.test((e && e.message) || '') ? String(e.message) : 'Nearby check-in could not start. Please try again.', 'error'); }
+      });
+  }
+  window.ASBleLecturerStart = function (sessionId) {
+    if (!sessionId || !plug()) return Promise.resolve(false);
+    window.ASBleLecturerStop();
+    L.id = sessionId; L.stopAt = Date.now() + MAX_LECTURE_MS; L.warned = false;
+    advertise(); L.timer = setInterval(advertise, ROTATE_MS);
+    return Promise.resolve(true);
+  };
+  window.ASBleLecturerStop = function () {
+    if (L.timer) clearInterval(L.timer); L.timer = null; L.id = null;
+    var p = plug(); if (p) Promise.resolve(p.stopAdvertising()).catch(function () {});
+    pill(null);
+  };
+
+  /* ---------- student ---------- */
+  window.ASBleAvailable = function () { return !!plug(); };
+  window.ASBleStudentMark = function (session, opts) {
+    opts = opts || {};
+    var P = plug();
+    if (!P) return Promise.reject(new Error('Nearby check-in is not available in this version of the app.'));
+    var threshold = (session && session.ble_rssi_threshold != null) ? session.ble_rssi_threshold : DEFAULT_THRESHOLD;
+    pill('Looking for your lecturer...');
+    return Promise.resolve(P.scan({ service: SVC, durationMs: opts.scanMs || 8000 }))
+      .then(function (res) { pill(null); return (res && res.results) || []; },
+            function (e) { pill(null); try { window.__asBleLast = { at: Date.now(), reason: String((e && e.message) || e) }; } catch (x) {}
+              throw new Error((e && e.message) || 'Bluetooth could not start. Turn Bluetooth on and allow it for this app.'); })
+      .then(function (list) {
+        var best = null;
+        list.forEach(function (x) { if (x && x.token && (!best || x.rssi > best.rssi)) best = x; });
+        if (!best) throw new Error('Lecturer not detected. Move closer and try again.');
+        if (best.rssi < threshold && !opts.acceptWeak) {
+          var e = new Error('Signal too weak. Stand closer to the lecturer.'); e.weak = true; e.rssi = best.rssi; throw e;
+        }
+        var mark = { p_token: best.token, p_rssi: best.rssi, p_device: deviceId() };
+        if (session && session.id) mark.p_session = session.id;
+        return rpc('ble_mark', mark).then(function (course) {
+          return { token: best.token, rssi: best.rssi, weak: best.rssi < threshold, course: course };
+        }).catch(function (err) {
+          if (offlineErr(err)) { queue(mark); throw new Error('No connection. Saved - it will sync if the code is still valid.'); }
+          throw err;
+        });
+      });
+  };
+
+  function queue(m) {
+    try { var q = JSON.parse(localStorage.getItem('as_ble_queue') || '[]'); q.push({ m: m, at: Date.now() }); localStorage.setItem('as_ble_queue', JSON.stringify(q.slice(-5))); } catch (e) {}
+  }
+  setInterval(function () {
+    if (!navigator.onLine) return;
+    var q; try { q = JSON.parse(localStorage.getItem('as_ble_queue') || '[]'); } catch (e) { return; }
+    q = q.filter(function (x) { return Date.now() - x.at < 85000; });
+    try { localStorage.setItem('as_ble_queue', JSON.stringify(q)); } catch (e) {}
+    if (!q.length) return;
+    rpc('ble_mark', q[0].m).then(function () { q.shift(); localStorage.setItem('as_ble_queue', JSON.stringify(q)); }, function () {});
+  }, 15000);
+
+  window.ASBle = { SVC: SVC, available: window.ASBleAvailable, lecturerStart: window.ASBleLecturerStart, lecturerStop: window.ASBleLecturerStop, studentMark: window.ASBleStudentMark };
+})();
