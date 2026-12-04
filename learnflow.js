@@ -11,7 +11,7 @@
   var W = window, D = document;
   var E = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var SE = W.StudyEngine || null;
-  var uid = function () { try { return (typeof W.uid === 'string' && W.uid) || (W.U && W.U.id) || 'me'; } catch (e) { return 'me'; } };
+  var who = function () { try { var u = (typeof uid !== 'undefined' && uid) ? uid : ''; if (!u && typeof U !== 'undefined' && U && U.id) u = U.id; return u || 'me'; } catch (e) { return 'me'; } };
   var LS = { get: function (k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
   var now = function () { return new Date().toISOString(); };
   var words = function (s) { return (String(s || '').match(/\S+/g) || []).length; };
@@ -23,9 +23,10 @@
   var PRON = /^(it|its|this|that|these|those|they|their|them|he|she|his|her|we|you|there|here|which|who|one|such|both|each|some|many|most|all|another)\b/i;
 
   /* ---------- material access (existing storage only) ---------- */
-  function matKeys() { var m = LS.get('as_mat_' + uid(), {}); return Object.keys(m || {}); }
-  function matOf(course) { var m = LS.get('as_mat_' + uid(), {}); return (m || {})[course] || null; }
-  function putMat(course, obj) { var m = LS.get('as_mat_' + uid(), {}) || {}; m[course] = obj; LS.set('as_mat_' + uid(), m); }
+  function matKeys() { var m = LS.get('as_mat_' + who(), {}); return Object.keys(m || {}); }
+  function ck(c) { return String(c || '').replace(/\s+/g, '').toUpperCase(); }
+  function matOf(course) { var m = LS.get('as_mat_' + who(), {}) || {}, key = null; Object.keys(m).forEach(function (k) { if (!key && (k === course || ck(k) === ck(course))) key = k; }); return key ? m[key] : null; }
+  function putMat(course, obj) { var m = LS.get('as_mat_' + who(), {}) || {}; m[course] = obj; LS.set('as_mat_' + who(), m); }
   function metaOf(course) {
     var m = matOf(course) || {}, text = m.text || '';
     return { course: course, filename: m.name || m.filename || m.file || (course + ' material'), words: m.words || words(text),
@@ -202,7 +203,7 @@
   }
 
   /* ---------- persistence: localStorage mirror + queued Supabase sync ---------- */
-  var KEY = function () { return 'as_learn_' + uid(); };
+  var KEY = function () { return 'as_learn_' + who(); };
   var LF = W.__LF = {
     open: false, view: 'overview', course: '', section: 0, page: 0, mode: '', secs: [], meta: null,
     quiz: null, recall: null, report: null, plan: {}, revisions: [], settings: { count: 20, shuffle: true, hints: true, clock: true, level: 200 },
@@ -214,7 +215,7 @@
   }
   function enqueue() {
     if (!LF.course) return;
-    var row = { user_id: uid(), course: LF.course, mat_key: LF.course, sections: LF.secs.map(function (s) { return { idx: s.idx, title: s.title, words: s.words, minutes: s.minutes }; }),
+    var row = { user_id: who(), course: LF.course, mat_key: LF.course, sections: LF.secs.map(function (s) { return { idx: s.idx, title: s.title, words: s.words, minutes: s.minutes }; }),
       reading: planOf().reading, recall: planOf().recall, quiz: planOf().quiz, concept: planOf().concept, revision: planOf().revision, completion: planOf().completion,
       last_pos: { section: LF.section, page: LF.page, view: LF.view }, updated_at: now() };
     LF.queue = LF.queue.filter(function (q) { return !(q.t === 'progress' && q.row.course === row.course); });
@@ -225,19 +226,20 @@
     flush();
   }
   function upsertSession(mode, s) {
-    var row = { id: s.id, user_id: uid(), course: LF.course, mat_key: LF.course, mode: mode, section_idx: s.section, state: s, status: s.status, created_at: s.created, last_activity: now(), submitted_at: s.submitted || null, completed_at: s.completed || null };
+    var row = { id: s.id, user_id: who(), course: LF.course, mat_key: LF.course, mode: mode, section_idx: s.section, state: s, status: s.status, created_at: s.created, last_activity: now(), submitted_at: s.submitted || null, completed_at: s.completed || null };
     LF.queue = LF.queue.filter(function (q) { return !(q.t === 'session' && q.row.id === row.id); });
     LF.queue.push({ t: 'session', row: row });
   }
   function flush() {
-    if (!W.sb || !navigator.onLine || !LF.queue.length) return;
+    var SB = (typeof sb !== 'undefined') ? sb : null;
+    if (!SB || !navigator.onLine || !LF.queue.length) return;
     var q = LF.queue.slice(); LF.queue = []; LS.set('as_learn_queue', LF.queue);
     q.forEach(function (item) {
       var p;
-      if (item.t === 'progress') p = W.sb.from('learn_progress').upsert(item.row, { onConflict: 'user_id,course,mat_key' });
-      else if (item.t === 'session') p = W.sb.from('learn_sessions').upsert(item.row, { onConflict: 'id' });
-      else if (item.t === 'mistake') p = W.sb.from('learn_mistakes').upsert(item.row, { onConflict: 'id' });
-      else if (item.t === 'revision') p = W.sb.from('learn_revisions').upsert(item.row, { onConflict: 'id' });
+      if (item.t === 'progress') p = SB.from('learn_progress').upsert(item.row, { onConflict: 'user_id,course,mat_key' });
+      else if (item.t === 'session') p = SB.from('learn_sessions').upsert(item.row, { onConflict: 'id' });
+      else if (item.t === 'mistake') p = SB.from('learn_mistakes').upsert(item.row, { onConflict: 'id' });
+      else if (item.t === 'revision') p = SB.from('learn_revisions').upsert(item.row, { onConflict: 'id' });
       if (p && p.then) p.then(function (r) { if (r && r.error) { LF.queue.push(item); LS.set('as_learn_queue', LF.queue); } }, function () { LF.queue.push(item); LS.set('as_learn_queue', LF.queue); });
     });
   }
@@ -336,7 +338,7 @@ function bar(title, sub, back) {
   function overview() {
     var m = LF.meta, p = planOf(), done = Object.keys(p.completion).length;
     var last = LF.section || 0;
-    paint(bar(m.course, m.filename, 'exit') +
+    paint(bar(m.course, m.filename, 'exit') + (LF.notice ? '<div class="lf-card" style="border-color:#f59e0b"><p style="font-size:.82rem;color:#fbbf24">' + E(LF.notice) + '</p><div class="lf-row" style="margin-top:8px"><button class="btn2" onclick="LF.notice=null;LF.gotoNotes()">Open Materials</button><button class="btn2" onclick="LF.notice=null;LF.render()">Dismiss</button></div></div>' : '') +
       '<div class="lf-card"><div class="lf-row"><span class="lf-chip lf-info">' + m.pages + ' pages</span><span class="lf-chip lf-well">' + LF.secs.length + ' sections</span><span class="lf-chip lf-clarify">~' + LF.secs.reduce(function (a, s) { return a + s.minutes; }, 0) + ' min read</span></div>' +
       '<p class="lf-sub" style="margin-top:10px">' + E(m.filename) + ' &middot; ' + m.words + ' words &middot; added ' + (m.added ? new Date(m.added).toLocaleDateString() : 'earlier') + '</p>' +
       '<p style="font-size:.82rem;margin-top:8px">Learn the objectives section by section: read, recall in your own words, then test yourself. Progress below reflects real learning activity, not pages opened.</p>' +
@@ -389,8 +391,9 @@ function bar(title, sub, back) {
     var scope = sectionOnly ? [LF.secs[LF.section]] : LF.secs;
     var want = short ? Math.max(5, Math.min(10, LF.settings.count)) : LF.settings.count;
     var qs = buildMCQ(scope, want, LF.settings.shuffle ? null : function () { return 0.5; });
-    if (!qs.length) { alert('This section does not contain enough clear statements for an examination yet. Add fuller notes or choose Active Recall.'); return; }
+    if (!qs.length) { LF.notice = 'Not enough clear statements for an examination yet. Add fuller notes in Materials, or choose Active Recall.'; LF.view = 'overview'; LF.render(); return; }
     var notice = qs.length < want ? 'Only ' + qs.length + ' meaningful questions could be built from this material, so the examination is shorter.' : '';
+    LF.notice = null;
     LF.quiz = { id: 'qz_' + Date.now(), section: LF.section, scope: sectionOnly ? 'section' : 'material', questions: qs, answers: qs.map(function () { return null; }), i: 0, status: 'active', created: now(), started: Date.now(), notice: notice, short: !!short };
     LF.mode = 'quiz'; LF.view = 'quiz'; LF.persist(); LF.render();
 }
@@ -422,7 +425,7 @@ function bar(title, sub, back) {
     s.questions.forEach(function (q, i) {
       var a = s.answers[i];
       if (a != null && a !== q.key) {
-        var row = { id: 'mk_' + s.id + '_' + i, user_id: uid(), course: LF.course, mat_key: LF.course, concept: q.concept, question: q.stem, chosen: q.options[a], correct: q.options[q.key], explanation: q.explanation, why_wrong: 'This option describes ' + q.from[a] + ', not ' + q.concept + '.', kind: 'quiz', section_idx: q.section, created_at: now() };
+        var row = { id: 'mk_' + s.id + '_' + i, user_id: who(), course: LF.course, mat_key: LF.course, concept: q.concept, question: q.stem, chosen: q.options[a], correct: q.options[q.key], explanation: q.explanation, why_wrong: 'This option describes ' + q.from[a] + ', not ' + q.concept + '.', kind: 'quiz', section_idx: q.section, created_at: now() };
         LF.queue.push({ t: 'mistake', row: row });
         var p = planOf(); p.quiz[q.section] = { pct: s.result.pct, at: now() };
       }
@@ -456,8 +459,9 @@ function bar(title, sub, back) {
   }
   /* ---------- recall ---------- */
   function startRecall() {
-    var sec = LF.secs[LF.section]; if (!sec || !sec.concepts.length) { alert('This section has no clear concepts to recall yet. Read it first or add fuller notes.'); return; }
+    var sec = LF.secs[LF.section]; if (!sec || !sec.concepts.length) { LF.notice = 'This section has no clear concepts to recall yet. Read it first or add fuller notes in Materials.'; LF.view = 'overview'; LF.render(); return; }
     var b = buildRecall(sec, 10);
+    LF.notice = null;
     LF.recall = { id: 'rc_' + Date.now(), section: LF.section, questions: b.questions, answers: b.questions.map(function () { return ''; }), results: b.questions.map(function () { return null; }), hints: b.questions.map(function () { return false; }), i: 0, status: 'active', created: now(), covered: b.covered, totalConcepts: b.total };
     LF.mode = 'recall'; LF.view = 'recall'; LF.persist(); LF.render();
   }
@@ -550,7 +554,7 @@ function bar(title, sub, back) {
     var rp = LF.report || { weak: [], clarify: [] };
     var weak = rp.weak.concat(rp.clarify).map(function (c) { return c.term; });
     var due = new Date(); due.setDate(due.getDate() + 1); due.setHours(8, 0, 0, 0);
-    var row = { id: 'rv_' + LF.course + '_' + LF.section, user_id: uid(), course: LF.course, mat_key: LF.course, section_idx: LF.section, due_at: due.toISOString(), weak: weak, status: 'scheduled', created_at: now() };
+    var row = { id: 'rv_' + LF.course + '_' + LF.section, user_id: who(), course: LF.course, mat_key: LF.course, section_idx: LF.section, due_at: due.toISOString(), weak: weak, status: 'scheduled', created_at: now() };
     LF.revisions = LF.revisions.filter(function (r) { return r.id !== row.id; }); LF.revisions.push(row);
     LF.queue.push({ t: 'revision', row: row });
     mark('revision', LF.section, { due: due.toISOString(), weak: weak, status: 'scheduled' });
@@ -618,13 +622,14 @@ function bar(title, sub, back) {
     d.innerHTML = '<div style="flex:1"><b style="font-size:.85rem">Resume your learning session</b><div class="lf-sub">' + E(saved.course) + ' · ' + E(saved.view) + '</div></div><button class="btn" onclick="LF.open(\'' + E(saved.course) + '\')">Resume</button>';
     main.insertBefore(d, main.firstChild);
   }, 1500);
-  W.__asLearnFlowTest = { segment: segment, sentences: sentences, extractConcepts: extractConcepts, buildMCQ: buildMCQ, buildRecall: buildRecall, tierOf: tierOf, scoreQuiz: scoreQuiz, buildReport: buildReport };
+  W.__asLearnFlowTest = { segment: segment, sentences: sentences, extractConcepts: extractConcepts, buildMCQ: buildMCQ, buildRecall: buildRecall, tierOf: tierOf, scoreQuiz: scoreQuiz, buildReport: buildReport, matOf: matOf, ck: ck, who: who };
   LF.back = function (to) { if (to === 'exit') return close(); LF.view = to || 'overview'; LF.LF.render(); };
   LF.open = open; LF.close = close; LF.flush = flush;
   LF.render = render; LF.persist = persist; LF.startQuiz = startQuiz; LF.startRecall = startRecall;
   LF.submitQuiz = submitQuiz; LF.saveAns = saveAns; LF.submitRecall = submitRecall; LF.finishRecall = finishRecall;
   LF.scheduleRevision = scheduleRevision; LF.startRevision = startRevision; LF.exportJSON = exportJSON;
   LF.api = { segment: segment, sentences: sentences, extractConcepts: extractConcepts, buildMCQ: buildMCQ, buildRecall: buildRecall, tierOf: tierOf, scoreQuiz: scoreQuiz, buildReport: buildReport };
+  LF.gotoNotes = function () { close(); try { if (W.sxOpen) W.sxOpen(ck(LF.course)); if (W.sxTab) W.sxTab('materials'); } catch (e) {} };
   W.LF = LF;
   flush();
 })();
