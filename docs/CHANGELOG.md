@@ -1,5 +1,9 @@
 # Changelog
 
+## Learning flow: Active Recall + Quick Quiz
+- Material Overview, sectioned Reading with prev/next, Practice Mode selection, 20-question examination with confirmation, scoring, mistake review and retake; progressive Active Recall with hints, meaning-based assessment and a Conceptual Understanding Report; end-of-section decision (quick exam / next section / come back tomorrow); Study Plan progress and spaced revision; session persistence with offline queue (sql/23).
+- Touches attendance tables or functions: no.
+
 ## Demote a lecturer back to student
 - **Admin Panel > Demote works again.** It calls the server function admin_demote_lecturer (sql/22) instead of writing profiles.role from the phone, which the database refuses. Admins only; attendance history is kept.
 - Touches attendance tables or functions: no.
