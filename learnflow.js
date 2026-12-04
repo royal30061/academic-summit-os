@@ -61,14 +61,15 @@
     var out = [], prevSubj = head || '', seen = {};
     ss.forEach(function (s, i) {
       var m, term = '', kind = '', src = s, extra = null;
-      if ((m = s.match(/^(.{3,80}?)\s+(?:is|are|means|refers to|is defined as|can be defined as)\s+(.{12,})$/i)) && !PRON.test(m[1])) { term = m[1]; kind = 'def'; }
+      if ((m = s.match(/^(.{3,80}?)\s+(?:is|are|means|refers to|focuses on|focus on|examines|examine|studies|study|compares|compare|describes|describe|is defined as|can be defined as)\s+(.{12,})$/i)) && !PRON.test(m[1])) { term = m[1]; kind = 'def'; }
       else if ((m = s.match(/^(?:This|It|These|They)\s+(?:is|are|means|refers to)\s+(.{12,})$/i)) && prevSubj) { term = prevSubj; kind = 'def'; }
       else if ((m = s.match(/^(.{3,70}?)\s+(?:whereas|while|unlike|in contrast to|differs from)\s+(.{3,90})$/i))) { term = m[1]; kind = 'dist'; extra = m[2].replace(/[.]$/, ''); }
       else if ((m = s.match(/^(.{3,70}?)\s+(?:leads to|results in|causes|because of|is caused by)\s+(.{3,90})$/i))) { term = m[1]; kind = 'cause'; extra = m[2].replace(/[.]$/, ''); }
       else if ((m = s.match(/^(.{3,70}?)\s+(?:includes|include|consists of|are of|types of|levels of|kinds of)\s+(.{6,})$/i))) { term = m[1]; kind = 'list'; extra = m[2]; }
-      else if ((m = s.match(/(?:for example|for instance|such as)\s+(.{6,})$/i))) { term = prevSubj || head || 'the concept'; kind = 'example'; extra = m[1]; }
+      else if ((m = s.match(/(?:for example|for instance|such as)[,:]?\s+(.{6,})$/i))) { term = prevSubj || head || 'the concept'; kind = 'example'; extra = m[1]; }
       if (!term) { var sm = s.match(/^([A-Z][A-Za-z' -]{3,60}?)[,:]\s+/); if (sm && !PRON.test(sm[1])) { term = sm[1]; kind = 'explain'; } }
       if (!term || PRON.test(term)) { var sub = s.match(/^([A-Z][A-Za-z' -]{3,60}?)\s+(?:is|are|was|were|has|have|can|will|examines|studies|focuses)/); if (sub && !PRON.test(sub[1])) prevSubj = sub[1]; return; }
+      term = term.split(/\s+(?:focuses|focus|examines|examine|studies|study|compares|compare|describes|describe|looks|look|concerns|concern|deals|deal|is|are|was|were|has|have|can|will|means|refers)\b/i)[0];
       term = term.replace(/^(the|a|an)\s+/i, '').replace(/[.,;:]$/, '').trim();
       if (term.length < 3 || words(term) > 9) return;
       var key = term.toLowerCase(); if (seen[key]) return; seen[key] = 1;
@@ -151,7 +152,7 @@
     if (!u) return { tier: 'irrelevant', score: 0, feedback: 'No response was given. Try to write even one sentence from memory.', hit: [], missed: [] };
     var g = null;
     if (SE && SE.gradeAcademic) { try { g = SE.gradeAcademic(u, src, { question: question, courseCode: course }); } catch (e) {} }
-    if (!g) { var s = sim(u, src); g = { score: s, hit: ideas(u).filter(function (t) { return ideas(src).indexOf(t) > -1; }), missed: ideas(src).filter(function (t) { return ideas(u).indexOf(t) < 0; }).slice(0, 5), flag: null }; }
+    if (!g) { var s = sim(src, u); g = { score: s, hit: ideas(u).filter(function (t) { return ideas(src).indexOf(t) > -1; }), missed: ideas(src).filter(function (t) { return ideas(u).indexOf(t) < 0; }).slice(0, 5), flag: null }; }
     var score = Number(g.score) || 0, flag = g.flag || '', w = words(u);
     var tier;
     if (score < 0.12) tier = 'irrelevant';
@@ -240,12 +241,12 @@
       if (p && p.then) p.then(function (r) { if (r && r.error) { LF.queue.push(item); LS.set('as_learn_queue', LF.queue); } }, function () { LF.queue.push(item); LS.set('as_learn_queue', LF.queue); });
     });
   }
-  W.addEventListener('online', flush);
+  if (W.addEventListener) W.addEventListener('online', flush);
   function planOf() {
     var p = LF.plan[LF.course] || (LF.plan[LF.course] = { reading: {}, recall: {}, quiz: {}, concept: {}, revision: {}, completion: {} });
     return p;
   }
-  function mark(kind, idx, val) { planOf()[kind][idx] = val; persist(); }
+  function mark(kind, idx, val) { planOf()[kind][idx] = val; LF.persist(); }
 
   /* ---------- UI shell ---------- */
   var root = null;
@@ -304,10 +305,10 @@ function bar(title, sub, back) {
     LF.secs = LF.meta.text ? segment(LF.meta.text) : [];
     var saved = LS.get(KEY(), null);
     if (saved && saved.course === LF.course) { LF.view = saved.view || 'overview'; LF.section = saved.section || 0; LF.page = saved.page || 0; LF.mode = saved.mode || ''; LF.quiz = saved.quiz || null; LF.recall = saved.recall || null; LF.report = saved.report || null; LF.plan = saved.plan || {}; LF.revisions = saved.revisions || []; LF.settings = saved.settings || LF.settings; }
-    LF.open = true; shell(); render();
+    LF.open = true; shell(); LF.render();
   }
-  function close() { LF.open = false; persist(); if (root) root.style.display = 'none'; var f = D.getElementById('lf-foot'); if (f) f.remove(); }
-  W.LF = { back: function (to) { if (to === 'exit') return close(); LF.view = to || 'overview'; render(); }, open: open, close: close, flush: flush };
+  function close() { LF.open = false; LF.persist(); if (root) root.style.display = 'none'; var f = D.getElementById('lf-foot'); if (f) f.remove(); }
+
   function render() {
     if (!LF.open) return;
     root.style.display = 'flex';
@@ -342,24 +343,24 @@ function bar(title, sub, back) {
       prog(done, LF.secs.length) + '<div class="lf-sub">' + done + ' of ' + LF.secs.length + ' sections completed &middot; last position: Section ' + (last + 1) + '</div></div>' +
       '<div class="lf-card"><div class="lf-h" style="font-size:.95rem">Learning sections</div>' + LF.secs.map(function (s) {
         var st = p.completion[s.idx] ? '<span class="lf-chip lf-well">Completed</span>' : p.reading[s.idx] ? '<span class="lf-chip lf-clarify">In progress</span>' : '<span class="lf-chip lf-info">Not started</span>';
-        return '<div class="lf-row" style="padding:10px 0;border-top:1px solid var(--bd,#0d3f2e)"><div class="lf-grow"><b style="font-size:.85rem">Section ' + (s.idx + 1) + ' &mdash; ' + E(s.title) + '</b><div class="lf-sub">' + s.words + ' words &middot; ' + s.minutes + ' min &middot; ' + s.concepts.length + ' concepts</div></div>' + st + '<button class="btn2" onclick="LF.section=' + s.idx + ';LF.page=0;LF.view=\'reading\';render()">Open</button></div>';
+        return '<div class="lf-row" style="padding:10px 0;border-top:1px solid var(--bd,#0d3f2e)"><div class="lf-grow"><b style="font-size:.85rem">Section ' + (s.idx + 1) + ' &mdash; ' + E(s.title) + '</b><div class="lf-sub">' + s.words + ' words &middot; ' + s.minutes + ' min &middot; ' + s.concepts.length + ' concepts</div></div>' + st + '<button class="btn2" onclick="LF.section=' + s.idx + ';LF.page=0;LF.view=\'reading\';LF.render()">Open</button></div>';
       }).join('') + '</div>' +
       '<div class="lf-card"><div class="lf-h" style="font-size:.95rem">Session tools</div><div class="lf-row" style="margin-top:8px">' + tools() + '</div></div>',
-      '<button class="btn2 lf-grow" onclick="LF.view=\'reading\';render()">Continue Reading</button><button class="btn lf-grow" onclick="LF.view=\'modes\';render()">Start Practice</button><button class="btn2" onclick="LF.view=\'plan\';render()">Plan</button>');
+      '<button class="btn2 lf-grow" onclick="LF.view=\'reading\';LF.render()">Continue Reading</button><button class="btn lf-grow" onclick="LF.view=\'modes\';LF.render()">Start Practice</button><button class="btn2" onclick="LF.view=\'plan\';LF.render()">Plan</button>');
   }
   function tools() {
     var s = LF.settings;
-    return '<label class="lf-tool">Section <select onchange="LF.section=+this.value;LF.page=0;persist();render()">' + LF.secs.map(function (x) { return '<option value="' + x.idx + '"' + (x.idx === LF.section ? ' selected' : '') + '>' + (x.idx + 1) + '</option>'; }).join('') + '</select></label>' +
-      '<label class="lf-tool">Questions <input type="number" min="5" max="20" step="1" value="' + s.count + '" onchange="LF.settings.count=Math.max(5,Math.min(20,+this.value||20));persist()"></label>' +
-      '<label class="lf-tool"><input type="checkbox" ' + (s.shuffle ? 'checked' : '') + ' onchange="LF.settings.shuffle=this.checked;persist()"> Shuffle</label>' +
-      '<label class="lf-tool"><input type="checkbox" ' + (s.hints ? 'checked' : '') + ' onchange="LF.settings.hints=this.checked;persist();render()"> Hints</label>' +
-      '<label class="lf-tool"><input type="checkbox" ' + (s.clock ? 'checked' : '') + ' onchange="LF.settings.clock=this.checked;persist();render()"> Clock</label>' +
-      '<label class="lf-tool">Level <select onchange="LF.settings.level=+this.value;persist()">' + [100, 200, 300, 400].map(function (l) { return '<option' + (l === s.level ? ' selected' : '') + '>' + l + '</option>'; }).join('') + '</select></label>' +
-      '<button class="lf-tool" onclick="exportJSON()">Export</button>' +
-      '<button class="lf-tool" onclick="if(confirm(\'Reset this material\\\'s learning sessions? Reports and mistakes are kept.\')){LF.quiz=null;LF.recall=null;LF.report=null;LF.view=\'overview\';persist();render();}">Reset</button>';
+    return '<label class="lf-tool">Section <select onchange="LF.section=+this.value;LF.page=0;LF.persist();LF.render()">' + LF.secs.map(function (x) { return '<option value="' + x.idx + '"' + (x.idx === LF.section ? ' selected' : '') + '>' + (x.idx + 1) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="lf-tool">Questions <input type="number" min="5" max="20" step="1" value="' + s.count + '" onchange="LF.settings.count=Math.max(5,Math.min(20,+this.value||20));LF.persist()"></label>' +
+      '<label class="lf-tool"><input type="checkbox" ' + (s.shuffle ? 'checked' : '') + ' onchange="LF.settings.shuffle=this.checked;LF.persist()"> Shuffle</label>' +
+      '<label class="lf-tool"><input type="checkbox" ' + (s.hints ? 'checked' : '') + ' onchange="LF.settings.hints=this.checked;LF.persist();LF.render()"> Hints</label>' +
+      '<label class="lf-tool"><input type="checkbox" ' + (s.clock ? 'checked' : '') + ' onchange="LF.settings.clock=this.checked;LF.persist();LF.render()"> Clock</label>' +
+      '<label class="lf-tool">Level <select onchange="LF.settings.level=+this.value;LF.persist()">' + [100, 200, 300, 400].map(function (l) { return '<option' + (l === s.level ? ' selected' : '') + '>' + l + '</option>'; }).join('') + '</select></label>' +
+      '<button class="lf-tool" onclick="LF.exportJSON()">Export</button>' +
+      '<button class="lf-tool" onclick="if(confirm(\'Reset this material\\\'s learning sessions? Reports and mistakes are kept.\')){LF.quiz=null;LF.recall=null;LF.report=null;LF.view=\'overview\';LF.persist();LF.render();}">Reset</button>';
   }
   function reading() {
-    var sec = LF.secs[LF.section]; if (!sec) { LF.view = 'overview'; return render(); }
+    var sec = LF.secs[LF.section]; if (!sec) { LF.view = 'overview'; return LF.render(); }
     var ss = sentences(sec.text), per = 6, pages = Math.max(1, Math.ceil(ss.length / per));
     LF.page = Math.max(0, Math.min(pages - 1, LF.page));
     var body = ss.slice(LF.page * per, LF.page * per + per).join(' ');
@@ -367,20 +368,20 @@ function bar(title, sub, back) {
     paint(bar('Section ' + (sec.idx + 1) + ' — ' + sec.title, 'Page ' + (LF.page + 1) + ' of ' + pages + ' · ' + sec.minutes + ' min', 'overview') +
       '<div class="lf-card"><div class="lf-sub">READING PROGRESS</div>' + prog(LF.page + 1, pages) + '<p style="font-size:.9rem;line-height:1.7;white-space:pre-wrap">' + E(body) + '</p></div>' +
       '<div class="lf-card"><div class="lf-sub">Concepts in this section</div><div class="lf-row" style="margin-top:8px">' + sec.concepts.slice(0, 12).map(function (c) { return '<span class="lf-chip lf-info">' + E(c.term) + '</span>'; }).join('') + '</div></div>',
-      '<button class="btn2" onclick="LF.page=Math.max(0,LF.page-1);render()">&#8592; Previous</button>' +
-      (LF.page < pages - 1 ? '<button class="btn lf-grow" onclick="LF.page++;render()">Next page &#8594;</button>' :
-        LF.section < LF.secs.length - 1 ? '<button class="btn lf-grow" onclick="LF.section++;LF.page=0;render()">Next section &#8594;</button>' :
-          '<button class="btn lf-grow" onclick="LF.view=\'modes\';render()">Start Practice &#8594;</button>') +
-      '<button class="btn2" onclick="LF.view=\'overview\';render()">Overview</button>');
+      '<button class="btn2" onclick="LF.page=Math.max(0,LF.page-1);LF.render()">&#8592; Previous</button>' +
+      (LF.page < pages - 1 ? '<button class="btn lf-grow" onclick="LF.page++;LF.render()">Next page &#8594;</button>' :
+        LF.section < LF.secs.length - 1 ? '<button class="btn lf-grow" onclick="LF.section++;LF.page=0;LF.render()">Next section &#8594;</button>' :
+          '<button class="btn lf-grow" onclick="LF.view=\'modes\';LF.render()">Start Practice &#8594;</button>') +
+      '<button class="btn2" onclick="LF.view=\'overview\';LF.render()">Overview</button>');
   }
   function modes() {
     var sec = LF.secs[LF.section] || LF.secs[0];
     var resume = '';
-    if (LF.quiz && LF.quiz.status === 'active' && LF.quiz.section === LF.section) resume += '<div class="lf-card lf-row"><div class="lf-grow"><b style="font-size:.85rem">Quiz in progress</b><div class="lf-sub">' + LF.quiz.answers.filter(function (a) { return a != null; }).length + '/' + LF.quiz.questions.length + ' answered</div></div><button class="btn" onclick="LF.mode=\'quiz\';LF.view=\'quiz\';render()">Resume</button></div>';
-    if (LF.recall && LF.recall.status === 'active' && LF.recall.section === LF.section) resume += '<div class="lf-card lf-row"><div class="lf-grow"><b style="font-size:.85rem">Active Recall in progress</b><div class="lf-sub">' + LF.recall.results.filter(Boolean).length + '/' + LF.recall.questions.length + ' answered</div></div><button class="btn" onclick="LF.mode=\'recall\';LF.view=\'recall\';render()">Resume</button></div>';
+    if (LF.quiz && LF.quiz.status === 'active' && LF.quiz.section === LF.section) resume += '<div class="lf-card lf-row"><div class="lf-grow"><b style="font-size:.85rem">Quiz in progress</b><div class="lf-sub">' + LF.quiz.answers.filter(function (a) { return a != null; }).length + '/' + LF.quiz.questions.length + ' answered</div></div><button class="btn" onclick="LF.mode=\'quiz\';LF.view=\'quiz\';LF.render()">Resume</button></div>';
+    if (LF.recall && LF.recall.status === 'active' && LF.recall.section === LF.section) resume += '<div class="lf-card lf-row"><div class="lf-grow"><b style="font-size:.85rem">Active Recall in progress</b><div class="lf-sub">' + LF.recall.results.filter(Boolean).length + '/' + LF.recall.questions.length + ' answered</div></div><button class="btn" onclick="LF.mode=\'recall\';LF.view=\'recall\';LF.render()">Resume</button></div>';
     paint(bar('Choose how to practise', 'Section ' + (LF.section + 1) + ' — ' + (sec ? sec.title : ''), 'overview') + resume +
-      '<button class="lf-card" style="width:100%;text-align:left;cursor:pointer" onclick="startQuiz(false)"><div class="lf-row"><span class="lf-chip lf-info">Quick Quiz</span><span class="lf-chip lf-well">' + LF.settings.count + ' questions</span></div><b style="display:block;margin:8px 0 4px">Examination-style multiple choice</b><span class="lf-sub">Test your knowledge with four options per question, then get your score, corrections and mistake analysis.</span></button>' +
-      '<button class="lf-card" style="width:100%;text-align:left;cursor:pointer" onclick="startRecall()"><div class="lf-row"><span class="lf-chip lf-well">Active Recall</span><span class="lf-chip lf-clarify">Open-ended</span></div><b style="display:block;margin:8px 0 4px">Explain concepts in your own words</b><span class="lf-sub">Progressive questions across the whole section, hints on request, and a conceptual understanding report at the end.</span></button>' +
+      '<button class="lf-card" style="width:100%;text-align:left;cursor:pointer" onclick="LF.startQuiz(false)"><div class="lf-row"><span class="lf-chip lf-info">Quick Quiz</span><span class="lf-chip lf-well">' + LF.settings.count + ' questions</span></div><b style="display:block;margin:8px 0 4px">Examination-style multiple choice</b><span class="lf-sub">Test your knowledge with four options per question, then get your score, corrections and mistake analysis.</span></button>' +
+      '<button class="lf-card" style="width:100%;text-align:left;cursor:pointer" onclick="LF.startRecall()"><div class="lf-row"><span class="lf-chip lf-well">Active Recall</span><span class="lf-chip lf-clarify">Open-ended</span></div><b style="display:block;margin:8px 0 4px">Explain concepts in your own words</b><span class="lf-sub">Progressive questions across the whole section, hints on request, and a conceptual understanding report at the end.</span></button>' +
       '<div class="lf-card"><div class="lf-sub">Session tools</div><div class="lf-row" style="margin-top:8px">' + tools() + '</div></div>');
   }
   /* ---------- quiz ---------- */
@@ -391,32 +392,32 @@ function bar(title, sub, back) {
     if (!qs.length) { alert('This section does not contain enough clear statements for an examination yet. Add fuller notes or choose Active Recall.'); return; }
     var notice = qs.length < want ? 'Only ' + qs.length + ' meaningful questions could be built from this material, so the examination is shorter.' : '';
     LF.quiz = { id: 'qz_' + Date.now(), section: LF.section, scope: sectionOnly ? 'section' : 'material', questions: qs, answers: qs.map(function () { return null; }), i: 0, status: 'active', created: now(), started: Date.now(), notice: notice, short: !!short };
-    LF.mode = 'quiz'; LF.view = 'quiz'; persist(); render();
+    LF.mode = 'quiz'; LF.view = 'quiz'; LF.persist(); LF.render();
 }
   function quiz() {
-    var s = LF.quiz; if (!s) { LF.view = 'modes'; return render(); }
-    if (s.status !== 'active') { LF.view = 'quizresult'; return render(); }
+    var s = LF.quiz; if (!s) { LF.view = 'modes'; return LF.render(); }
+    if (s.status !== 'active') { LF.view = 'quizresult'; return LF.render(); }
     var q = s.questions[s.i], elapsed = Math.floor((Date.now() - s.started) / 1000);
     var clock = LF.settings.clock ? '<span class="lf-chip lf-info">' + String(Math.floor(elapsed / 60)).padStart(2, '0') + ':' + String(elapsed % 60).padStart(2, '0') + '</span>' : '';
     paint(bar(s.short ? 'Section Quick Exam' : 'Quick Quiz', 'QUESTION ' + String(s.i + 1).padStart(2, '0') + ' OF ' + s.questions.length, 'modes') +
       '<div class="lf-row">' + prog(s.i + 1, s.questions.length) + '</div><div class="lf-row" style="justify-content:space-between"><span class="lf-sub">' + E(q.sectionTitle) + ' · ' + E(q.concept) + '</span>' + clock + '</div>' +
       (s.notice ? '<div class="lf-card lf-sub">' + E(s.notice) + '</div>' : '') +
       '<div class="lf-card"><b style="font-size:1rem;line-height:1.5">' + E(q.stem) + '</b><div style="margin-top:12px">' +
-      q.options.map(function (o, i) { return '<button class="lf-opt' + (s.answers[s.i] === i ? ' sel' : '') + '" style="margin-bottom:8px" onclick="LF.quiz.answers[' + s.i + ']=' + i + ';persist();render()"><span class="lf-letter">' + 'ABCD'[i] + '</span><span>' + E(o) + '</span></button>'; }).join('') + '</div></div>' +
-      '<div class="lf-card"><div class="lf-sub">Answer status</div><div class="lf-grid" style="margin-top:8px">' + s.questions.map(function (x, i) { return '<button class="' + (s.answers[i] != null ? 'done ' : '') + (i === s.i ? 'cur' : '') + '" onclick="LF.quiz.i=' + i + ';render()">' + (i + 1) + '</button>'; }).join('') + '</div></div>',
-      '<button class="btn2" onclick="LF.quiz.i=Math.max(0,LF.quiz.i-1);render()">&#8592; Previous</button>' +
-      (s.i < s.questions.length - 1 ? '<button class="btn lf-grow" onclick="LF.quiz.i++;render()">Next question &#8594;</button>' : '<button class="btn lf-grow" onclick="LF.view=\'quizconfirm\';render()">Submit Examination</button>') +
-      '<button class="btn2" onclick="LF.view=\'quizconfirm\';render()">Submit</button>');
+      q.options.map(function (o, i) { return '<button class="lf-opt' + (s.answers[s.i] === i ? ' sel' : '') + '" style="margin-bottom:8px" onclick="LF.quiz.answers[' + s.i + ']=' + i + ';LF.persist();LF.render()"><span class="lf-letter">' + 'ABCD'[i] + '</span><span>' + E(o) + '</span></button>'; }).join('') + '</div></div>' +
+      '<div class="lf-card"><div class="lf-sub">Answer status</div><div class="lf-grid" style="margin-top:8px">' + s.questions.map(function (x, i) { return '<button class="' + (s.answers[i] != null ? 'done ' : '') + (i === s.i ? 'cur' : '') + '" onclick="LF.quiz.i=' + i + ';LF.render()">' + (i + 1) + '</button>'; }).join('') + '</div></div>',
+      '<button class="btn2" onclick="LF.quiz.i=Math.max(0,LF.quiz.i-1);LF.render()">&#8592; Previous</button>' +
+      (s.i < s.questions.length - 1 ? '<button class="btn lf-grow" onclick="LF.quiz.i++;LF.render()">Next question &#8594;</button>' : '<button class="btn lf-grow" onclick="LF.view=\'quizconfirm\';LF.render()">Submit Examination</button>') +
+      '<button class="btn2" onclick="LF.view=\'quizconfirm\';LF.render()">Submit</button>');
   }
-  function quiznav() { LF.view = 'quiz'; render(); }
+  function quiznav() { LF.view = 'quiz'; LF.render(); }
   function quizconfirm() {
     var s = LF.quiz, r = scoreQuiz(s);
     paint(bar('Submit examination?', 'This cannot be undone', 'quiz') +
       '<div class="lf-card"><div class="lf-row" style="justify-content:space-between"><span>Total questions</span><b>' + r.total + '</b></div><div class="lf-row" style="justify-content:space-between;margin-top:8px"><span>Answered</span><b style="color:#34d399">' + (r.total - r.unanswered) + '</b></div><div class="lf-row" style="justify-content:space-between;margin-top:8px"><span>Unanswered</span><b style="color:#fbbf24">' + r.unanswered + '</b></div><p class="lf-sub" style="margin-top:12px">Your examination is about to be submitted and scored against the answer key. Saved responses are kept either way.</p></div>',
-      '<button class="btn2 lf-grow" onclick="LF.view=\'quiz\';render()">Keep writing</button><button class="btn lf-grow" onclick="submitQuiz()">Submit now</button>');
+      '<button class="btn2 lf-grow" onclick="LF.view=\'quiz\';LF.render()">Keep writing</button><button class="btn lf-grow" onclick="LF.submitQuiz()">Submit now</button>');
   }
   function submitQuiz() {
-    var s = LF.quiz; if (!s || s.status !== 'active') { LF.view = 'quizresult'; return render(); }
+    var s = LF.quiz; if (!s || s.status !== 'active') { LF.view = 'quizresult'; return LF.render(); }
     s.status = 'submitted'; s.submitted = now(); s.completed = now(); s.result = scoreQuiz(s);
     s.questions.forEach(function (q, i) {
       var a = s.answers[i];
@@ -427,7 +428,7 @@ function bar(title, sub, back) {
       }
     });
     mark('quiz', s.section, { pct: s.result.pct, correct: s.result.correct, total: s.result.total, at: now() });
-    LF.view = 'quizresult'; persist(); render();
+    LF.view = 'quizresult'; LF.persist(); LF.render();
   }
   function quizresult() {
     var s = LF.quiz, r = s.result || scoreQuiz(s);
@@ -437,8 +438,8 @@ function bar(title, sub, back) {
       '<div class="lf-row" style="justify-content:center;margin-top:10px"><span class="lf-chip lf-well">Correct ' + r.correct + '</span><span class="lf-chip lf-weak">Incorrect ' + r.incorrect + '</span><span class="lf-chip lf-clarify">Unanswered ' + r.unanswered + '</span></div>' +
       '<p class="lf-sub" style="margin-top:10px">' + summary + ' Completed ' + new Date(s.completed || now()).toLocaleString() + '</p></div>' +
       '<div class="lf-card"><div class="lf-h" style="font-size:.95rem">Review your mistakes</div><p class="lf-sub" style="margin:6px 0 10px">Every question is reviewable, including the ones you got right.</p>' +
-      '<div class="lf-row"><button class="btn lf-grow" onclick="LF.reviewFilter=\'mistakes\';LF.view=\'quizreview\';render()">Review Mistakes</button><button class="btn2 lf-grow" onclick="LF.reviewFilter=\'all\';LF.view=\'quizreview\';render()">Review All Questions</button></div></div>',
-      '<button class="btn2" onclick="startQuiz(LF.quiz.short,LF.quiz.scope===\'section\')">Retake</button><button class="btn lf-grow" onclick="LF.view=\'overview\';render()">Return to Material</button>' + (LF.recall && LF.recall.status === 'submitted' ? '<button class="btn2" onclick="LF.view=\'decision\';render()">Next step</button>' : ''));
+      '<div class="lf-row"><button class="btn lf-grow" onclick="LF.reviewFilter=\'mistakes\';LF.view=\'quizreview\';LF.render()">Review Mistakes</button><button class="btn2 lf-grow" onclick="LF.reviewFilter=\'all\';LF.view=\'quizreview\';LF.render()">Review All Questions</button></div></div>',
+      '<button class="btn2" onclick="LF.startQuiz(LF.quiz.short,LF.quiz.scope===\'section\')">Retake</button><button class="btn lf-grow" onclick="LF.view=\'overview\';LF.render()">Return to Material</button>' + (LF.recall && LF.recall.status === 'submitted' ? '<button class="btn2" onclick="LF.view=\'decision\';LF.render()">Next step</button>' : ''));
   }
   function quizreview() {
     var s = LF.quiz, list = s.questions.map(function (q, i) { return { q: q, i: i }; }).filter(function (x) { return LF.reviewFilter === 'all' || s.answers[x.i] !== x.q.key; });
@@ -451,58 +452,58 @@ function bar(title, sub, back) {
           '<p class="lf-sub" style="margin-top:8px"><b style="color:#34d399">Explanation:</b> ' + E(q.explanation) + '</p>' +
           (!ok && a != null ? '<p class="lf-sub" style="margin-top:6px"><b style="color:#fb7185">Why your answer was wrong:</b> This option describes ' + E(q.from[a]) + ', not ' + E(q.concept) + '.</p>' : '') + '</div>';
       }).join('') : '<div class="lf-card lf-sub">No mistakes in this examination. Well done.</div>'),
-      '<button class="btn2 lf-grow" onclick="LF.view=\'quizresult\';render()">Back to results</button><button class="btn lf-grow" onclick="LF.view=\'overview\';render()">Return to Material</button>');
+      '<button class="btn2 lf-grow" onclick="LF.view=\'quizresult\';LF.render()">Back to results</button><button class="btn lf-grow" onclick="LF.view=\'overview\';LF.render()">Return to Material</button>');
   }
   /* ---------- recall ---------- */
   function startRecall() {
     var sec = LF.secs[LF.section]; if (!sec || !sec.concepts.length) { alert('This section has no clear concepts to recall yet. Read it first or add fuller notes.'); return; }
     var b = buildRecall(sec, 10);
     LF.recall = { id: 'rc_' + Date.now(), section: LF.section, questions: b.questions, answers: b.questions.map(function () { return ''; }), results: b.questions.map(function () { return null; }), hints: b.questions.map(function () { return false; }), i: 0, status: 'active', created: now(), covered: b.covered, totalConcepts: b.total };
-    LF.mode = 'recall'; LF.view = 'recall'; persist(); render();
+    LF.mode = 'recall'; LF.view = 'recall'; LF.persist(); LF.render();
   }
   function recall() {
-    var s = LF.recall; if (!s) { LF.view = 'modes'; return render(); }
-    if (s.status !== 'active') { LF.view = 'report'; return render(); }
+    var s = LF.recall; if (!s) { LF.view = 'modes'; return LF.render(); }
+    if (s.status !== 'active') { LF.view = 'report'; return LF.render(); }
     var q = s.questions[s.i], r = s.results[s.i];
     paint(bar('Active Recall', 'Section ' + (s.section + 1) + ' · QUESTION ' + (s.i + 1) + ' OF ' + s.questions.length, 'modes') +
       prog(s.results.filter(Boolean).length, s.questions.length) +
       '<div class="lf-card"><div class="lf-row"><span class="lf-chip lf-well">' + (q.integration ? 'Integration' : 'Explain in your own words') + '</span><span class="lf-sub">' + E(q.term) + '</span></div><b style="display:block;margin-top:10px;font-size:1rem;line-height:1.5">' + E(q.q) + '</b></div>' +
       '<div class="lf-card"><div class="lf-sub">YOUR RESPONSE</div><textarea id="lf-ans" class="inp" style="margin-top:8px;min-height:150px;font-size:16px;line-height:1.6;resize:vertical" placeholder="Express your understanding freely. Explain the concept as you understand it...">' + E(s.answers[s.i]) + '</textarea>' +
-      (LF.settings.hints ? '<div class="lf-row" style="margin-top:10px"><button class="btn2" onclick="LF.recall.hints[' + s.i + ']=!LF.recall.hints[' + s.i + '];persist();render()">Hint</button>' + (s.hints[s.i] ? '<span class="lf-sub lf-grow">' + E(q.hint) + '</span>' : '') + '</div>' : '') +
+      (LF.settings.hints ? '<div class="lf-row" style="margin-top:10px"><button class="btn2" onclick="LF.recall.hints[' + s.i + ']=!LF.recall.hints[' + s.i + '];LF.persist();LF.render()">Hint</button>' + (s.hints[s.i] ? '<span class="lf-sub lf-grow">' + E(q.hint) + '</span>' : '') + '</div>' : '') +
       (r ? '<div class="lf-card" style="margin:12px 0 0;background:var(--sub,#0b3527)"><span class="lf-chip ' + (TIER_CLASS[r.tier] === 'well' ? 'lf-well' : TIER_CLASS[r.tier] === 'clarify' ? 'lf-clarify' : 'lf-weak') + '">' + TIER_LABEL[r.tier] + '</span><p style="font-size:.82rem;margin-top:8px;line-height:1.6">' + E(r.feedback) + '</p><details style="margin-top:8px"><summary class="lf-sub" style="cursor:pointer">Study reference (optional)</summary><p class="lf-sub" style="margin-top:6px;line-height:1.6">' + E(q.src) + '</p></details></div>' : '') + '</div>',
-      '<button class="btn2" onclick="saveAns();LF.recall.i=Math.max(0,LF.recall.i-1);render()">&#8592; Previous</button>' +
-      (r ? (s.i < s.questions.length - 1 ? '<button class="btn lf-grow" onclick="saveAns();LF.recall.i++;render()">Next question &#8594;</button>' : '<button class="btn lf-grow" onclick="finishRecall()">See conceptual report</button>') :
-        '<button class="btn lf-grow" onclick="submitRecall()">Submit response</button>') +
-      '<button class="btn2" onclick="saveAns();LF.view=\'recallreview\';render()">Responses</button>');
+      '<button class="btn2" onclick="LF.saveAns();LF.recall.i=Math.max(0,LF.recall.i-1);LF.render()">&#8592; Previous</button>' +
+      (r ? (s.i < s.questions.length - 1 ? '<button class="btn lf-grow" onclick="LF.saveAns();LF.recall.i++;LF.render()">Next question &#8594;</button>' : '<button class="btn lf-grow" onclick="LF.finishRecall()">See conceptual report</button>') :
+        '<button class="btn lf-grow" onclick="LF.submitRecall()">Submit response</button>') +
+      '<button class="btn2" onclick="LF.saveAns();LF.view=\'recallreview\';LF.render()">Responses</button>');
   }
-  function saveAns() { var t = D.getElementById('lf-ans'); if (t && LF.recall) { LF.recall.answers[LF.recall.i] = t.value; persist(); } }
+  function saveAns() { var t = D.getElementById('lf-ans'); if (t && LF.recall) { LF.recall.answers[LF.recall.i] = t.value; LF.persist(); } }
   function submitRecall() {
-    saveAns(); var s = LF.recall, q = s.questions[s.i];
+    LF.saveAns(); var s = LF.recall, q = s.questions[s.i];
     s.results[s.i] = tierOf(s.answers[s.i], q.src, q.q, LF.course);
     s.results[s.i].hint = s.hints[s.i];
     mark('recall', s.section, { done: s.results.filter(Boolean).length, total: s.questions.length, at: now() });
-    persist(); render();
+    LF.persist(); LF.render();
   }
   function finishRecall() {
-    saveAns(); var s = LF.recall;
+    LF.saveAns(); var s = LF.recall;
     s.questions.forEach(function (q, i) { if (!s.results[i] && String(s.answers[i] || '').trim()) s.results[i] = tierOf(s.answers[i], q.src, q.q, LF.course); });
     s.status = 'submitted'; s.submitted = now(); s.completed = now();
     LF.report = buildReport(s, LF.secs[s.section]);
     mark('concept', s.section, { pct: LF.report.overall, at: now() });
     mark('completion', s.section, { at: now() });
-    LF.view = 'report'; persist(); render();
+    LF.view = 'report'; LF.persist(); LF.render();
   }
   function recallreview() {
     var s = LF.recall;
     paint(bar('Your responses', s.results.filter(Boolean).length + ' assessed', 'recall') +
       s.questions.map(function (q, i) {
         var r = s.results[i];
-        return '<div class="lf-card"><div class="lf-row"><span class="lf-sub">Q' + (i + 1) + ' · ' + E(q.term) + '</span>' + (r ? '<span class="lf-chip ' + (TIER_CLASS[r.tier] === 'well' ? 'lf-well' : TIER_CLASS[r.tier] === 'clarify' ? 'lf-clarify' : 'lf-weak') + '">' + TIER_LABEL[r.tier] + '</span>' : '<span class="lf-chip lf-info">Not answered</span>') + (s.hints[i] ? '<span class="lf-chip lf-clarify">Hint used</span>' : '') + '</div><b style="display:block;margin:6px 0;font-size:.85rem">' + E(q.q) + '</b><p class="lf-sub" style="white-space:pre-wrap">' + E(s.answers[i] || '(empty)') + '</p>' + (r ? '<p class="lf-sub" style="margin-top:6px">' + E(r.feedback) + '</p>' : '') + '<button class="btn2" style="margin-top:8px" onclick="LF.recall.i=' + i + ';LF.view=\'recall\';render()">Revisit</button></div>';
+        return '<div class="lf-card"><div class="lf-row"><span class="lf-sub">Q' + (i + 1) + ' · ' + E(q.term) + '</span>' + (r ? '<span class="lf-chip ' + (TIER_CLASS[r.tier] === 'well' ? 'lf-well' : TIER_CLASS[r.tier] === 'clarify' ? 'lf-clarify' : 'lf-weak') + '">' + TIER_LABEL[r.tier] + '</span>' : '<span class="lf-chip lf-info">Not answered</span>') + (s.hints[i] ? '<span class="lf-chip lf-clarify">Hint used</span>' : '') + '</div><b style="display:block;margin:6px 0;font-size:.85rem">' + E(q.q) + '</b><p class="lf-sub" style="white-space:pre-wrap">' + E(s.answers[i] || '(empty)') + '</p>' + (r ? '<p class="lf-sub" style="margin-top:6px">' + E(r.feedback) + '</p>' : '') + '<button class="btn2" style="margin-top:8px" onclick="LF.recall.i=' + i + ';LF.view=\'recall\';LF.render()">Revisit</button></div>';
       }).join(''),
-      '<button class="btn lf-grow" onclick="LF.view=\'recall\';render()">Back to recall</button>');
+      '<button class="btn lf-grow" onclick="LF.view=\'recall\';LF.render()">Back to recall</button>');
   }
   function report() {
-    var rp = LF.report; if (!rp) { LF.view = 'recall'; return render(); }
+    var rp = LF.report; if (!rp) { LF.view = 'recall'; return LF.render(); }
     var sec = LF.secs[LF.recall.section];
     paint(bar('Your conceptual understanding', sec.title, 'recallreview') +
       '<div class="lf-card"><div style="font-size:2.2rem;font-weight:800;color:' + (rp.overall >= 75 ? '#34d399' : rp.overall >= 50 ? '#fbbf24' : '#fb7185') + '">' + rp.overall + '%</div><div class="lf-sub">Conceptual understanding · based on the quality of your explanations, not keyword counts</div>' + prog(rp.overall, 100) + '</div>' +
@@ -519,7 +520,7 @@ function bar(title, sub, back) {
       (rp.rel.length ? '<div class="lf-sub" style="margin-top:10px"><b style="color:#22d3ee">Relationships:</b> ' + rp.rel.map(function (r) { return E(r.a) + ' ↔ ' + E(r.b || 'related idea') + (r.ok ? ' (explained)' : ' (not yet explained)'); }).join('; ') + '</div>' : '') +
       '<div class="lf-card" style="margin:12px 0 0;background:var(--sub,#0b3527)"><b style="font-size:.85rem">Recommendation</b><p class="lf-sub" style="margin-top:6px;line-height:1.6">' + E(rp.recommendation) + '</p></div></div>' +
       '<details class="lf-card"><summary class="lf-sub" style="cursor:pointer;font-weight:800">Concept relationship map</summary>' + mapSVG(rp) + '</details>',
-      '<button class="btn2" onclick="LF.view=\'recallreview\';render()">Responses</button><button class="btn lf-grow" onclick="LF.view=\'decision\';render()">Continue &#8594;</button><button class="btn2" onclick="exportJSON()">Export</button>');
+      '<button class="btn2" onclick="LF.view=\'recallreview\';LF.render()">Responses</button><button class="btn lf-grow" onclick="LF.view=\'decision\';LF.render()">Continue &#8594;</button><button class="btn2" onclick="LF.exportJSON()">Export</button>');
   }
   function mapSVG(rp) {
     var nodes = rp.well.concat(rp.clarify, rp.weak).slice(0, 10);
@@ -539,11 +540,11 @@ function bar(title, sub, back) {
   function decision() {
     var next = LF.section + 1, hasNext = next < LF.secs.length;
     paint(bar('Section completed', "You've completed the Active Recall session.", 'report') +
-      '<button class="lf-card" style="width:100%;text-align:left;cursor:pointer" onclick="startQuiz(true,true)"><b style="font-size:.95rem">Take a quick exam</b><p class="lf-sub" style="margin-top:4px">Test your understanding with 5&ndash;10 examination questions on this section. Optional.</p></button>' +
-      (hasNext ? '<button class="lf-card" style="width:100%;text-align:left;cursor:pointer" onclick="LF.section=' + next + ';LF.page=0;LF.view=\'reading\';persist();render()"><b style="font-size:.95rem">Read the next section</b><p class="lf-sub" style="margin-top:4px">Section ' + (next + 1) + ' — ' + E(LF.secs[next].title) + '. Your previous progress is kept.</p></button>' :
-        '<div class="lf-card"><b style="font-size:.95rem">You have completed the available material</b><p class="lf-sub" style="margin-top:4px">Take a full-material assessment to confirm everything.</p><button class="btn" style="margin-top:8px" onclick="startQuiz(false,false)">Full-material exam</button></div>') +
-      '<button class="lf-card" style="width:100%;text-align:left;cursor:pointer" onclick="scheduleRevision()"><b style="font-size:.95rem">Come back tomorrow</b><p class="lf-sub" style="margin-top:4px">Schedule a spaced-repetition review of this section, prioritising your weak concepts.</p></button>',
-      '<button class="btn2 lf-grow" onclick="LF.view=\'plan\';render()">Study Plan</button><button class="btn lf-grow" onclick="LF.view=\'overview\';render()">Material overview</button>');
+      '<button class="lf-card" style="width:100%;text-align:left;cursor:pointer" onclick="LF.startQuiz(true,true)"><b style="font-size:.95rem">Take a quick exam</b><p class="lf-sub" style="margin-top:4px">Test your understanding with 5&ndash;10 examination questions on this section. Optional.</p></button>' +
+      (hasNext ? '<button class="lf-card" style="width:100%;text-align:left;cursor:pointer" onclick="LF.section=' + next + ';LF.page=0;LF.view=\'reading\';LF.persist();LF.render()"><b style="font-size:.95rem">Read the next section</b><p class="lf-sub" style="margin-top:4px">Section ' + (next + 1) + ' — ' + E(LF.secs[next].title) + '. Your previous progress is kept.</p></button>' :
+        '<div class="lf-card"><b style="font-size:.95rem">You have completed the available material</b><p class="lf-sub" style="margin-top:4px">Take a full-material assessment to confirm everything.</p><button class="btn" style="margin-top:8px" onclick="LF.startQuiz(false,false)">Full-material exam</button></div>') +
+      '<button class="lf-card" style="width:100%;text-align:left;cursor:pointer" onclick="LF.scheduleRevision()"><b style="font-size:.95rem">Come back tomorrow</b><p class="lf-sub" style="margin-top:4px">Schedule a spaced-repetition review of this section, prioritising your weak concepts.</p></button>',
+      '<button class="btn2 lf-grow" onclick="LF.view=\'plan\';LF.render()">Study Plan</button><button class="btn lf-grow" onclick="LF.view=\'overview\';LF.render()">Material overview</button>');
   }
   function scheduleRevision() {
     var rp = LF.report || { weak: [], clarify: [] };
@@ -553,9 +554,9 @@ function bar(title, sub, back) {
     LF.revisions = LF.revisions.filter(function (r) { return r.id !== row.id; }); LF.revisions.push(row);
     LF.queue.push({ t: 'revision', row: row });
     mark('revision', LF.section, { due: due.toISOString(), weak: weak, status: 'scheduled' });
-    persist();
+    LF.persist();
     alert('Revision scheduled for ' + due.toLocaleString() + '. It will appear in your Study Plan.');
-    LF.view = 'plan'; render();
+    LF.view = 'plan'; LF.render();
   }
   function plan() {
     var due = LF.revisions.filter(function (r) { return r.status === 'scheduled' && new Date(r.due_at) <= new Date(); });
@@ -569,9 +570,9 @@ function bar(title, sub, back) {
         }).join('') + '</div>';
     }).join('');
     paint(bar('Study Plan', 'Progress reflects learning activity, not pages opened', 'overview') +
-      (due.length ? '<div class="lf-card" style="border-color:#f59e0b"><b style="font-size:.9rem;color:#fbbf24">Revision due now</b>' + due.map(function (r) { return '<div class="lf-row" style="margin-top:8px"><div class="lf-grow"><b style="font-size:.82rem">' + E(r.course) + ' · Section ' + (r.section_idx + 1) + '</b><div class="lf-sub">Focus: ' + E((r.weak || []).slice(0, 4).join(', ') || 'reinforcement') + '</div></div><button class="btn" onclick="startRevision(\'' + E(r.id) + '\')">Revise</button></div>'; }).join('') + '</div>' : '') +
+      (due.length ? '<div class="lf-card" style="border-color:#f59e0b"><b style="font-size:.9rem;color:#fbbf24">Revision due now</b>' + due.map(function (r) { return '<div class="lf-row" style="margin-top:8px"><div class="lf-grow"><b style="font-size:.82rem">' + E(r.course) + ' · Section ' + (r.section_idx + 1) + '</b><div class="lf-sub">Focus: ' + E((r.weak || []).slice(0, 4).join(', ') || 'reinforcement') + '</div></div><button class="btn" onclick="LF.startRevision(\'' + E(r.id) + '\')">Revise</button></div>'; }).join('') + '</div>' : '') +
       (rows || '<div class="lf-card lf-sub">No materials yet.</div>'),
-      '<button class="btn2 lf-grow" onclick="LF.view=\'overview\';render()">Overview</button><button class="btn lf-grow" onclick="LF.close()">Back to Hub</button>');
+      '<button class="btn2 lf-grow" onclick="LF.view=\'overview\';LF.render()">Overview</button><button class="btn lf-grow" onclick="LF.close()">Back to Hub</button>');
   }
   function startRevision(id) {
     var r = LF.revisions.find(function (x) { return x.id === id; }); if (!r) return;
@@ -581,7 +582,7 @@ function bar(title, sub, back) {
     var cs = sec.concepts.slice().sort(function (a, b) { return (weak[b.term.toLowerCase()] ? 1 : 0) - (weak[a.term.toLowerCase()] ? 1 : 0); });
     var qs = shuffle(cs.slice(0, 8)).map(function (c, i) { return { id: 'rvq' + i, concept: c.id, term: c.term, kind: c.kind, q: recallPrompt(c, sec), src: c.src, section: sec.idx, hint: hintFor(c), integration: false }; });
     LF.recall = { id: 'rc_' + Date.now(), section: LF.section, questions: qs, answers: qs.map(function () { return ''; }), results: qs.map(function () { return null; }), hints: qs.map(function () { return false; }), i: 0, status: 'active', created: now(), revisionOf: id };
-    LF.mode = 'recall'; LF.view = 'recall'; persist(); render();
+    LF.mode = 'recall'; LF.view = 'recall'; LF.persist(); LF.render();
   }
   function exportJSON() {
     var data = { app: 'Academic Summit', exported: now(), course: LF.course, material: LF.meta, plan: planOf(), quiz: LF.quiz && { result: LF.quiz.result, questions: LF.quiz.questions, answers: LF.quiz.answers }, recall: LF.recall, report: LF.report, revisions: LF.revisions };
@@ -591,7 +592,7 @@ function bar(title, sub, back) {
   }
   /* finishRecall marks revision done when it was a revision session */
   var _finish = finishRecall;
-  finishRecall = function () { _finish(); if (LF.recall && LF.recall.revisionOf) { var r = LF.revisions.find(function (x) { return x.id === LF.recall.revisionOf; }); if (r) { r.status = 'completed'; mark('revision', r.section_idx, { status: 'completed', at: now() }); persist(); } } };
+  finishRecall = function () { _finish(); if (LF.recall && LF.recall.revisionOf) { var r = LF.revisions.find(function (x) { return x.id === LF.recall.revisionOf; }); if (r) { r.status = 'completed'; mark('revision', r.section_idx, { status: 'completed', at: now() }); LF.persist(); } } };
 
   /* ---------- entry interception: Practice & Study plan tabs route into the flow ---------- */
   function courseFromDom() {
@@ -604,8 +605,8 @@ function bar(title, sub, back) {
     var b = ev.target.closest && ev.target.closest('button,[role=tab],a');
     if (!b || LF.open) return;
     var t = (b.textContent || '').trim().toLowerCase();
-    if (t === 'practice') { ev.preventDefault(); ev.stopPropagation(); var c = courseFromDom(); if (!c) { open(''); LF.view = 'pick'; render(); } else open(c), LF.view = 'modes', render(); }
-    else if (t === 'study plan' || t === 'plan') { ev.preventDefault(); ev.stopPropagation(); open(courseFromDom() || matKeys()[0] || ''); LF.view = 'plan'; render(); }
+    if (t === 'practice') { ev.preventDefault(); ev.stopPropagation(); var c = courseFromDom(); if (!c) { open(''); LF.view = 'pick'; LF.render(); } else open(c), LF.view = 'modes', LF.render(); }
+    else if (t === 'study plan' || t === 'plan') { ev.preventDefault(); ev.stopPropagation(); open(courseFromDom() || matKeys()[0] || ''); LF.view = 'plan'; LF.render(); }
   }, true);
   /* resume banner inside the hub */
   setInterval(function () {
@@ -617,5 +618,13 @@ function bar(title, sub, back) {
     d.innerHTML = '<div style="flex:1"><b style="font-size:.85rem">Resume your learning session</b><div class="lf-sub">' + E(saved.course) + ' · ' + E(saved.view) + '</div></div><button class="btn" onclick="LF.open(\'' + E(saved.course) + '\')">Resume</button>';
     main.insertBefore(d, main.firstChild);
   }, 1500);
+  W.__asLearnFlowTest = { segment: segment, sentences: sentences, extractConcepts: extractConcepts, buildMCQ: buildMCQ, buildRecall: buildRecall, tierOf: tierOf, scoreQuiz: scoreQuiz, buildReport: buildReport };
+  LF.back = function (to) { if (to === 'exit') return close(); LF.view = to || 'overview'; LF.LF.render(); };
+  LF.open = open; LF.close = close; LF.flush = flush;
+  LF.render = render; LF.persist = persist; LF.startQuiz = startQuiz; LF.startRecall = startRecall;
+  LF.submitQuiz = submitQuiz; LF.saveAns = saveAns; LF.submitRecall = submitRecall; LF.finishRecall = finishRecall;
+  LF.scheduleRevision = scheduleRevision; LF.startRevision = startRevision; LF.exportJSON = exportJSON;
+  LF.api = { segment: segment, sentences: sentences, extractConcepts: extractConcepts, buildMCQ: buildMCQ, buildRecall: buildRecall, tierOf: tierOf, scoreQuiz: scoreQuiz, buildReport: buildReport };
+  W.LF = LF;
   flush();
 })();
