@@ -630,6 +630,21 @@ function bar(title, sub, back) {
   LF.scheduleRevision = scheduleRevision; LF.startRevision = startRevision; LF.exportJSON = exportJSON;
   LF.api = { segment: segment, sentences: sentences, extractConcepts: extractConcepts, buildMCQ: buildMCQ, buildRecall: buildRecall, tierOf: tierOf, scoreQuiz: scoreQuiz, buildReport: buildReport };
   LF.gotoNotes = function () { close(); try { if (W.sxOpen) W.sxOpen(ck(LF.course)); if (W.sxTab) W.sxTab('materials'); } catch (e) {} };
+  /* v3 shim: lexical globals, hub-normalised material keys, navigation, inline notices */
+  W.sb = W.sb || (typeof sb !== 'undefined' ? sb : null);
+  var CK = function (c) { return String(c || '').replace(/\s+/g, '').toUpperCase(); };
+  var WHO = function () { try { var u = (typeof uid === 'string' && uid) ? uid : ''; if (!u && typeof U !== 'undefined' && U && U.id) u = U.id; return u || 'me'; } catch (e) { return 'me'; } };
+  var MAT = function (course) { var m = LS.get('as_mat_' + WHO(), {}) || {}, key = null; Object.keys(m).forEach(function (k) { if (!key && (k === course || CK(k) === CK(course))) key = k; }); return key ? m[key] : null; };
+  var uid = WHO; var matOf = MAT; var ck = CK;
+  var CLOSE0 = close; close = function () { CLOSE0(); try { if (typeof W.go === 'function') W.go('study'); } catch (e) {} };
+  var BACK0 = LF.back; LF.back = function (to) { try { BACK0(to); } catch (e) { LF.view = 'overview'; LF.render(); } };
+  var SQ0 = startQuiz, SR0 = startRecall;
+  startQuiz = function (short, sectionOnly) { var scope = sectionOnly ? [LF.secs[LF.section]] : LF.secs, pool = []; (scope || []).forEach(function (x) { ((x && x.concepts) || []).forEach(function (c) { pool.push(c); }); }); if (pool.length < 4) { LF.notice = 'Not enough clear statements for an examination yet. Add fuller notes in Materials, or choose Active Recall.'; LF.view = 'overview'; LF.render(); return; } LF.notice = null; SQ0(short, sectionOnly); };
+  startRecall = function () { var sec = LF.secs[LF.section]; if (!sec || !sec.concepts.length) { LF.notice = 'This section has no clear concepts to recall yet. Read it first or add fuller notes in Materials.'; LF.view = 'overview'; LF.render(); return; } LF.notice = null; SR0(); };
+  var OV0 = overview; overview = function () { OV0(); if (!LF.notice) return; var sc = D.getElementById('lf-scroll'); if (!sc) return; var d = D.createElement('div'); d.className = 'lf-card'; d.style.borderColor = '#f59e0b'; d.innerHTML = '<p style="font-size:.82rem;color:#fbbf24">' + E(LF.notice) + '</p><div class="lf-row" style="margin-top:8px"><button class="btn2" onclick="LF.notice=null;LF.gotoNotes()">Open Materials</button><button class="btn2" onclick="LF.notice=null;LF.render()">Dismiss</button></div>'; sc.insertBefore(d, sc.children[1] || null); };
+  LF.gotoNotes = function () { close(); try { if (W.sxOpen) W.sxOpen(CK(LF.course)); if (W.sxTab) W.sxTab('materials'); } catch (e) {} };
+  LF.startQuiz = startQuiz; LF.startRecall = startRecall;
+  LF.api = LF.api || {}; LF.api.ck = CK; LF.api.matOf = MAT; LF.api.who = WHO;
   W.LF = LF;
   flush();
 })();
