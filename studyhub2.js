@@ -237,7 +237,7 @@ function makeNew(c, want) {
   var mf = matFor(c); if (!mf.val || !mf.val.text) return [];
   var secs = sectionsOf(mf.val.text), have = {}, out = [], round = 0;
   cards(c.key).forEach(function (x) { have[String(x.q)] = 1; });
-  var per = secs.map(function (t, i) { var q = []; try { q = core().questionsFor(t, 4) || []; } catch (e) {} return q.map(function (x) { return { course: c.code, section: i, q: x.q, a: x.a, kind: x.kind || 'name' }; }); });
+  var per = secs.map(function (t, i) { var q = []; try { q = core().questionsFor(t, 4) || []; if (!q.length && core().questionsForBase) q = core().questionsForBase(t, 4) || []; } catch (e) {} return q.map(function (x) { return { course: c.code, section: i, q: x.q, a: x.a, kind: x.kind || 'name' }; }); });
   while (out.length < want && round < 6) {                  // spread across sections, one from each in turn
     var added = false;
     for (var i = 0; i < per.length && out.length < want; i++) {

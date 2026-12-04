@@ -209,6 +209,7 @@
     quiz: null, recall: null, report: null, plan: {}, revisions: [], settings: { count: 20, shuffle: true, hints: true, clock: true, level: 200 },
     queue: LS.get('as_learn_queue', []), init: false
   };
+  W.LFResume = function (c) { open(c); };
   function persist() {
     LS.set(KEY(), { course: LF.course, view: LF.view, section: LF.section, page: LF.page, mode: LF.mode, quiz: LF.quiz, recall: LF.recall, report: LF.report, plan: LF.plan, revisions: LF.revisions, settings: LF.settings, at: now() });
     enqueue();
