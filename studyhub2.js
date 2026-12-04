@@ -295,32 +295,54 @@ function panelNotes(c, s) {
     '<div class="sx-sub mt-3" style="font-size:.72rem">Your notes stay on this phone.</div></div>';
 }
 function panelPractice(c, s) {
-  var P = S.pr, has = !!(matFor(c).val), due = dueItems(c).length;
-  if (P && !P.done) {
-    var it = P.q[P.i], n = P.q.length;
-    return '<div class="sx-sec sx-on"><div class="flex items-center justify-between"><span class="sx-mono">Question ' + (P.i + 1) + ' of ' + n + '</span><span class="sx-mono">' + (P.mode === 'review' ? 'Review' : 'New') + '</span></div>' +
-      '<div class="sx-bar mt-2"><i style="width:' + Math.max(4, pct(P.i + (P.res ? 1 : 0), n)) + '%"></i></div>' +
-      '<div class="mt-4" style="font-weight:700;font-size:1.02rem;line-height:1.45;color:var(--tx)">' + E(it.q) + '</div>' +
-      (P.res ? '<div class="sx-stat mt-4" style="border-color:' + (P.res.ok ? 'rgba(16,185,129,.6)' : 'rgba(244,63,94,.6)') + '"><div class="sx-t" style="color:' + (P.res.ok ? '#10b981' : '#f43f5e') + '">' + (P.res.ok ? 'Correct' : 'Not quite') + '</div>' +
-        (P.res.ok ? '' : '<div class="sx-sub mt-1">You wrote: ' + E(P.res.said) + '</div>') + '<div class="sx-sub mt-1">Answer: <b style="color:var(--tx)">' + E(P.res.a) + '</b></div></div>' +
-        '<button class="sx-cta mt-3" onclick="sxPrNext()"><span>' + (P.i + 1 >= n ? 'See results' : 'Next question') + '</span>' + svg('arrow') + '</button>'
-       : '<input id="sx-ans" class="inp mt-4" autocomplete="off" autocapitalize="off" placeholder="Type your answer" onkeydown="if(event.key===\'Enter\')sxPrCheck()"><button class="sx-cta mt-3" onclick="sxPrCheck()"><span>Check answer</span>' + svg('arrow') + '</button>') +
-      '<button class="sx-ghost mt-3" onclick="sxPrEnd()">Stop for now</button></div>';
-  }
-  if (P && P.done) {
-    var total = P.ok + P.bad;
-    return '<div class="sx-sec sx-on"><div class="sx-mono">Session complete</div><div class="sx-h1 mt-1">' + P.ok + ' of ' + total + ' right</div>' +
-      '<div class="sx-sub mt-1">' + (P.mode === 'review' ? 'Right answers move to the next review. Wrong ones come back tomorrow.' : 'These questions are saved and will come back for review, so you remember them.') + '</div>' +
-      (P.wrong.length ? '<div class="sx-mono mt-4">To revisit</div><div class="space-y-1.5 mt-2">' + P.wrong.map(function (x) { return '<div class="sx-stat" style="padding:10px 12px;font-size:.8rem;color:var(--tx)">' + E(String(x.q).slice(0, 120)) + '<div class="sx-sub" style="font-size:.72rem">Answer: ' + E(x.a) + '</div></div>'; }).join('') + '</div>' : '') +
-      '<button class="sx-cta mt-4" onclick="sxPrEnd()"><span>Done</span>' + svg('arrow') + '</button></div>';
-  }
-  return '<div class="sx-sec sx-on"><div class="flex items-center gap-2">' + svg('target') + '<span class="sx-t">Practice</span></div>' +
-    '<div class="grid grid-cols-3 gap-2 mt-3"><div class="sx-stat"><div class="sx-mono">Due now</div><div class="sx-n mt-1">' + due + '</div></div><div class="sx-stat"><div class="sx-mono">In review</div><div class="sx-n mt-1">' + s.total + '</div></div><div class="sx-stat"><div class="sx-mono">Mastered</div><div class="sx-n mt-1">' + s.mastered + '</div></div></div>' +
-    (due ? '<button class="sx-cta mt-3" onclick="sxPrStart(\'review\')"><span>Review ' + Math.min(due, 12) + ' due question' + (due > 1 ? 's' : '') + '</span>' + svg('arrow') + '</button>' : '<div class="sx-sub mt-3">Nothing is due. Your next reviews are scheduled automatically.</div>') +
-    (has ? '<button class="' + (due ? 'sx-ghost' : 'sx-cta') + ' mt-2" onclick="sxPrStart(\'new\')"><span>Make new questions from my notes</span>' + (due ? '' : svg('arrow')) + '</button>'
-         : '<button class="sx-ghost mt-2" onclick="sxTab(\'materials\')">Add notes to make questions</button>') +
-    '<div class="sx-sub mt-3" style="font-size:.72rem">Questions ask for the dates, names and key terms in your notes.</div></div>';
+  /* Gateway → learnflow (Active Recall + Quick Quiz). Old inline Q&A retired. */
+  var has = !!(matFor(c).val && (matFor(c).val.text || matFor(c).val.words));
+  var due = dueItems(c).length;
+  var codeEsc = E(c.code || c.key || '');
+  var keyEsc = E(c.key || c.code || '');
+  var title = E(ttl(c) || c.code || 'Course');
+  return '<div class="sx-sec sx-on">' +
+    '<div class="flex items-center gap-2">' + svg('target') + '<span class="sx-t">Practice</span></div>' +
+    '<div class="sx-sub mt-1">Choose how you want to learn from this material.</div>' +
+    '<div class="grid grid-cols-3 gap-2 mt-3">' +
+      '<div class="sx-stat"><div class="sx-mono">Due now</div><div class="sx-n mt-1">' + due + '</div></div>' +
+      '<div class="sx-stat"><div class="sx-mono">In review</div><div class="sx-n mt-1">' + s.total + '</div></div>' +
+      '<div class="sx-stat"><div class="sx-mono">Mastered</div><div class="sx-n mt-1">' + s.mastered + '</div></div>' +
+    '</div>' +
+    (has
+      ? '<button class="sx-cta mt-4" onclick="sxLearnOpen(\'' + keyEsc + '\',\'' + codeEsc + '\',\'modes\')"><span>Open learning cycle</span>' + svg('arrow') + '</button>' +
+        '<div class="space-y-2 mt-3">' +
+          '<button class="sx-row" style="width:100%;text-align:left;padding:14px 14px" onclick="sxLearnOpen(\'' + keyEsc + '\',\'' + codeEsc + '\',\'modes\')">' +
+            '<div class="flex-1 min-w-0"><div style="font-weight:800;font-size:.92rem;color:var(--tx)">Active Recall</div>' +
+            '<div class="sx-sub mt-0.5" style="font-size:.72rem">Explain concepts in your own words.</div></div><span class="sx-mono" style="color:var(--sx-g)">→</span></button>' +
+          '<button class="sx-row" style="width:100%;text-align:left;padding:14px 14px" onclick="sxLearnOpen(\'' + keyEsc + '\',\'' + codeEsc + '\',\'modes\')">' +
+            '<div class="flex-1 min-w-0"><div style="font-weight:800;font-size:.92rem;color:var(--tx)">Quick Quiz</div>' +
+            '<div class="sx-sub mt-0.5" style="font-size:.72rem">20 MCQs, scored, with mistake review.</div></div><span class="sx-mono" style="color:var(--sx-g)">→</span></button>' +
+        '</div>' +
+        (due ? '<button class="sx-ghost mt-3" onclick="sxPrStart(\'review\')"><span>Quick review of ' + Math.min(due, 12) + ' due card' + (due > 1 ? 's' : '') + '</span></button>' : '')
+      : '<div class="sx-sub mt-3">No material yet for ' + title + '. Add notes or a PDF in Materials first.</div>' +
+        '<button class="sx-cta mt-3" onclick="sxTab(\'materials\')"><span>Go to Materials</span>' + svg('arrow') + '</button>') +
+    '<div class="sx-sub mt-3" style="font-size:.72rem">Read → Recall → Assess → Revise.</div></div>';
 }
+W.sxLearnOpen = function (key, code, view) {
+  var course = code || key || '';
+  var go = function () {
+    if (!(W.LF && typeof W.LF.open === 'function')) return false;
+    try { W.LF._preferView = view || 'modes'; } catch (e) {}
+    W.LF.open(course);
+    try { if (view) { W.LF.view = view; W.LF.render(); } } catch (e2) {}
+    return true;
+  };
+  try { if (go()) return; } catch (e) {}
+  setTimeout(function () {
+    try {
+      if (!go()) toast('Learning engine still loading. Try again.', 'error');
+    } catch (err) {
+      toast('Could not open learning cycle.', 'error');
+    }
+  }, 150);
+};
+
 function panelPlan(c, s) {
   var tl = ((shState().topics || {})[c.key]) || [], names = ['Not started', 'In progress', 'Done'];
   var rows = tl.map(function (t, i) {
