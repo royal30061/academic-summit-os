@@ -27,4 +27,5 @@ module.exports = async function () {
   const r = F.scoreQuiz(sess);
   T('scoring counts correct/incorrect/unanswered', r.correct === 2 && r.incorrect === 0 && r.unanswered === 1 && r.pct === 67);
   T('overlay guards against double load', /__asLearnFlow/.test(src));
+  T('material keys normalise like the hub', F.ck('pos 203') === 'POS203' && F.ck('POS203') === 'POS203');
 };
