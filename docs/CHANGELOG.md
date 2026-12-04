@@ -1,5 +1,9 @@
 # Changelog
 
+## Device fingerprint for attendance
+- Nearby check-in, QR and code marks always carry a persisted device fingerprint, so the server device lock no longer refuses marks with "Device check failed" after a storage reset. The lock rule itself is unchanged.
+- Touches attendance tables or functions: no (client-side only).
+
 ## Learning flow: Active Recall + Quick Quiz
 - Material Overview, sectioned Reading with prev/next, Practice Mode selection, 20-question examination with confirmation, scoring, mistake review and retake; progressive Active Recall with hints, meaning-based assessment and a Conceptual Understanding Report; end-of-section decision (quick exam / next section / come back tomorrow); Study Plan progress and spaced revision; session persistence with offline queue (sql/23).
 - Touches attendance tables or functions: no.
