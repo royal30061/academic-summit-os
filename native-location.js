@@ -811,14 +811,14 @@
 @capacitor/core/dist/index.js:
   (*! Capacitor: https://capacitorjs.com/ - MIT License *)
 */
-if (isNative) {
+if (window.ASGeo && window.ASGeo.isNative) {
   try {
     Object.defineProperty(navigator, 'geolocation', {
       configurable: true,
       value: {
-        getCurrentPosition: ASGeo.getCurrentPosition,
-        watchPosition: ASGeo.watchPosition,
-        clearWatch: ASGeo.clearWatch
+        getCurrentPosition: window.ASGeo.getCurrentPosition,
+        watchPosition: window.ASGeo.watchPosition,
+        clearWatch: window.ASGeo.clearWatch
       }
     });
   } catch (e) {}
