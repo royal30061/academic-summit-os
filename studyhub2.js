@@ -213,7 +213,13 @@ function matFor(c) {
   return { all: m, key: key || c.code, val: key ? m[key] : null };
 }
 function wordsOf(t) { try { return core().words(t); } catch (e) { return String(t).trim().split(/\s+/).length; } }
-function sectionsOf(t) { try { return (core().splitSections(t, 350) || []).map(function (s) { return typeof s === 'string' ? s : (s.text || ''); }); } catch (e) { return []; } }
+function sectionsOf(t) {
+  try { var ss = core().splitSections(t, 350); if (ss && ss.length) return ss.map(function (s) { return typeof s === 'string' ? s : (s.text || ''); }); } catch (e) {}
+  var w = String(t || '').trim().split(/\s+/), out = [], cur = [];
+  w.forEach(function (x) { cur.push(x); if (cur.length >= 350) { out.push(cur.join(' ')); cur = []; } });
+  if (cur.length) out.push(cur.join(' '));
+  return out.length ? out : [String(t || '')];
+}
 function cur() { return courses().filter(function (x) { return x.key === S.code; })[0] || null; }
 function dueItems(c) { var t = isoDay(); return cards(c.key).filter(function (x) { return !x.done && x.due && x.due <= t; }).sort(function (a, b) { return (b.weak || 0) - (a.weak || 0) || (a.due < b.due ? -1 : 1); }); }
 
@@ -244,6 +250,9 @@ function makeNew(c, want) {
       var q = per[i][round]; if (q && !have[q.q]) { have[q.q] = 1; out.push(q); added = true; }
     }
     if (!added && round > 3) break; round++;
+  }
+  if (!out.length) {                                   // one last try on the whole text
+    try { (core().questionsFor(mf.val.text, want) || []).forEach(function (q) { if (out.length < want && !have[q.q]) { have[q.q] = 1; out.push({ course: c.code, section: 0, q: q.q, a: q.a, kind: q.kind || 'name' }); } }); } catch (e) {}
   }
   return out;
 }
