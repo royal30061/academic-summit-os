@@ -1,0 +1,542 @@
+--- a/attendance-upgrade.js	2026-12-04 13:51:02.000000000 +0000
++++ b/attendance-upgrade.js	2026-12-05 02:13:29.442081818 +0000
+@@ -1,3 +1,15 @@
++/* Shared labels so every roster, record and export names the verification method and the location evidence the same way. */
++(function () {
++  var W = window; if (W.asGeo) return;
++  W.asVia = function (r) { var m = r && r.method; return m === 'ble' ? 'BLE' : m === 'qr' ? 'QR' : m === 'manual' ? 'Manual' : 'Code'; };
++  W.asGeo = function (r) {
++    if (!r) return 'Unknown';
++    var g = r.geo_status;
++    if (g === 'inside') return 'Inside'; if (g === 'outside') return 'Outside'; if (g === 'disabled') return 'Location off'; if (g === 'unconfirmed') return 'Unconfirmed';
++    if (g === 'not_used') return r.method === 'ble' ? 'Bluetooth' : 'Not used';
++    return r.method === 'ble' ? 'Bluetooth' : (r.in_range === true ? 'Inside' : r.in_range === false ? 'Outside' : 'Unknown');   // rows from before sql/24
++  };
++})();
+ (function(){if(window.__asUpgrade)return;window.__asUpgrade='20';try{console.log('Academic Summit attendance upgrade v20 loaded')}catch(e){}
+ /* Academic Summit - session-min.js v1
+    Ghost-session fix. A class that never reached the minimum head-count is hidden from the lecturer's
+@@ -204,10 +216,10 @@
+   var course = (rows[0].course || (rows[0].sessions && rows[0].sessions.course) || '');
+   var m = {
+     title: 'Attendance roster' + (course ? ' - ' + course : ''), sub: rows.length + ' successful mark(s)  |  exported ' + stamp(),
+-    cols: ['No', 'Name', 'Matric', 'Course', 'Time', 'Method', 'Range'], w: [0.5, 2.5, 2.2, 1.5, 2.2, 1, 1],
++    cols: ['No', 'Name', 'Matric', 'Course', 'Time', 'Verified by', 'Location evidence'], w: [0.5, 2.4, 2.1, 1.4, 2.1, 1.1, 1.4],
+     rows: rows.map(function (r, i) {
+-      var p = r.profiles || {}, range = r.in_range === true ? 'Inside' : r.in_range === false ? 'Outside' : 'Unknown';
+-      return [i + 1, p.name || '', p.matric || '', r.course || (r.sessions && r.sessions.course) || '', r.marked_at ? new Date(r.marked_at).toLocaleString() : '', r.method === 'manual' ? 'Manual' : 'Code', range];
++      var p = r.profiles || {}, range = W.asGeo(r);
++      return [i + 1, p.name || '', p.matric || '', r.course || (r.sessions && r.sessions.course) || '', r.marked_at ? new Date(r.marked_at).toLocaleString() : '', W.asVia(r), range];
+     })
+   };
+   choose(m, csvRoster, slug(course) + '-roster-' + day());
+@@ -401,7 +413,7 @@
+       (rows.map(function (x, i) {
+         var p = x.profiles || {};
+         return '<tr style="border-top:1px solid var(--bd)"><td class="py-2 pr-2">' + (i + 1) + '</td><td class="pr-2">' + E(p.name || '\u2014') + '</td><td class="pr-2 font-mono">' + E(p.matric || '\u2014') +
+-          '</td><td>' + E(T(x.marked_at)) + (x.in_range === true ? ' <span style="color:#16a34a" title="Inside class range">\u2713</span>' : (x.in_range === false ? ' <span style="color:#d97706" title="Outside class range">!</span>' : '')) + (x.method === 'manual' ? ' <span style="color:var(--mut)">(M)</span>' : '') + '</td></tr>';
++          '</td><td>' + E(T(x.marked_at)) + (x.method !== 'ble' && x.in_range === true ? ' <span style="color:#16a34a" title="Inside class range">\u2713</span>' : (x.method !== 'ble' && x.in_range === false ? ' <span style="color:#d97706" title="Outside class range">!</span>' : '')) + ' <span style="color:var(--mut)">(' + E(W.asVia(x)) + (x.geo_status === 'disabled' ? ', location off' : '') + ')</span>' + '</td></tr>';
+       }).join('') || '<tr><td colspan="4" class="py-3">Nobody has marked this class.</td></tr>') + '</tbody></table>' +
+       (rows.some(function (x) { return x.in_range === true || x.in_range === false; }) ? '<div class="text-[11px]" style="color:var(--mut)">\u2713 = inside the class range. ! = outside it (worth a look).</div>' : '') + '</div>';
+   } catch (e) { console.error('recOpen', e); list.textContent = 'Could not load this list: ' + e.message; }
+@@ -412,11 +424,11 @@
+   var s = OPEN.s, rows = OPEN.rows;
+   var m = {
+     title: 'Attendance - ' + (s.course || ''), sub: (s.topic ? s.topic + '  |  ' : '') + DT(s.created_at) + '  |  ' + rows.length + ' present',
+-    cols: ['No', 'Name', 'Matric', 'Time', 'In range'], w: [0.6, 3, 2.4, 1.4, 1.2],
+-    rows: rows.map(function (x, i) { var p = x.profiles || {}; return [i + 1, p.name || '', p.matric || '', T(x.marked_at), x.in_range === true ? 'Yes' : (x.in_range === false ? 'No' : '')]; })
++    cols: ['No', 'Name', 'Matric', 'Time', 'Verified by', 'Location evidence'], w: [0.5, 2.6, 2.1, 1.3, 1.1, 1.5],
++    rows: rows.map(function (x, i) { var p = x.profiles || {}; return [i + 1, p.name || '', p.matric || '', T(x.marked_at), W.asVia(x), W.asGeo(x)]; })
+   };
+   var csv = function () {
+-    var lines = ['No,Name,Matric,Time,In range'].concat(m.rows.map(function (r) { return r.map(csvCell).join(','); }));
++    var lines = ['No,Name,Matric,Time,Verified by,Location evidence'].concat(m.rows.map(function (r) { return r.map(csvCell).join(','); }));
+     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+     a.download = D.slug(s.course) + '-' + D.day(new Date(s.created_at)) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+   };
+@@ -433,9 +445,9 @@
+     var th = body.parentNode && body.parentNode.querySelector('thead tr');
+     if (th) th.innerHTML = '<th class="p-3">#</th><th class="p-3">Matric</th><th class="p-3">Course</th><th class="p-3">Date</th><th class="p-3">Via</th><th class="p-3">Range</th>';
+     body.innerHTML = rows.map(function (r, i) {
+-      var p = r.profiles || {}, range = r.in_range === true ? 'Inside' : r.in_range === false ? 'Outside' : 'Unknown';
++      var p = r.profiles || {}, range = W.asGeo(r);
+       return '<tr><td class="p-3">' + (i + 1) + '</td><td class="p-3 font-mono text-xs">' + E(p.matric || p.name || '\u2014') + '</td><td class="p-3 text-xs">' + E(r.course || (r.sessions && r.sessions.course) || '') +
+-        '</td><td class="p-3 text-xs">' + E(T(r.marked_at || r.created_at)) + '</td><td class="p-3 text-xs">' + (r.method === 'manual' ? 'M' : 'OTP') + '</td><td class="p-3 text-xs">' + range + '</td></tr>';
++        '</td><td class="p-3 text-xs">' + E(T(r.marked_at || r.created_at)) + '</td><td class="p-3 text-xs">' + E(W.asVia(r)) + '</td><td class="p-3 text-xs">' + range + '</td></tr>';
+     }).join('') || '<tr><td class="p-3" colspan="6" style="color:var(--mut)">No marks match this filter.</td></tr>';
+   } catch (e) { if (typeof paintBase === 'function') paintBase.apply(this, arguments); }
+ };
+@@ -561,15 +573,16 @@
+   roster: S0 + '<path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+   records: S0 + '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>',
+   plan: S0 + '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M8 2v4M16 2v4M3 10h18M8 14h3"/></svg>',
+-  prof: S0 + '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>'
++  prof: S0 + '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
++  tt: S0 + '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><circle cx="12" cy="16" r="3"/><path d="M12 14.7V16l1 .6"/></svg>'
+ };
+-var OR = ['home', 'roster', 'records', 'plan', 'prof'], LB = { home: 'Attendance', roster: 'Roster', records: 'Records', plan: 'Planner', prof: 'Profile' };
++var OR = ['home', 'roster', 'plan', 'tt', 'prof'], LB = { home: 'Attendance', roster: 'Roster', plan: 'Planner', tt: 'Timetable', prof: 'Profile' };   // Records + Exam eligibility open from Roster
+ function paintNav() {
+   if (!isLec()) return;
+   var probe = document.querySelector('[data-n="home"].bn'); if (!probe) return;
+   probe.parentNode.innerHTML = OR.map(function (v) {
+     return '<button type="button" data-n="' + v + '" onclick="go(\'' + v + '\')" class="bn flex-1 flex flex-col items-center gap-1 py-2 ' +
+-      (v === view ? 'text-violet-600 dark:text-violet-400' : 'text-slate-500') + '" style="background:none;border:none;cursor:pointer">' + GL[v] + '<span class="text-[10px] font-bold">' + LB[v] + '</span></button>';
++      ((v === view || (v === 'roster' && view === 'records')) ? 'text-violet-600 dark:text-violet-400' : 'text-slate-500') + '" style="background:none;border:none;cursor:pointer">' + GL[v] + '<span class="text-[10px] font-bold">' + LB[v] + '</span></button>';
+   }).join('');
+ }
+ 
+@@ -1658,15 +1671,18 @@
+   return r;
+ };
+ })();
+-/* Academic Summit - lec-clearance.js v2
+-   Lecturer "Exam clearance": pick a course and a cutoff (30-100%, default 75). The cutoff belongs to THIS report only;
+-   it never changes the school-wide pass mark. Students who registered the course but never attended show at 0%.
+-   v2: Eligible / Ineligible views that re-split instantly when the cutoff moves; the export lists the APPROVED students with
+-   course, department, classes held and cutoff; "Saved lists" reopens earlier snapshots from the server on any device.
++/* Academic Summit - lec-clearance.js v3
++   Lecturer "Exam eligibility": pick a course and the attendance requirement with a slider from 0% to 70% (default 50%). The slider belongs to THIS
++   report only; it never changes the school-wide pass mark. Students who registered the course but never attended show at 0%.
++   v3: slider 0-70 (a 0% requirement is now honoured: the old code treated 0 as "not set" and used the default instead);
++       three exports - Eligible, Below the requirement, and a combined master list with a status column;
++       each student shows how their classes were verified (Bluetooth / GPS in range / GPS outside / location unconfirmed / manual);
++       cancelled classes, test classes and classes under the minimum size are not counted (done on the server, sql/24).
++   v2: Eligible / Ineligible views that re-split instantly when the slider moves; "Saved lists" reopens earlier snapshots from the server.
+    Every Generate / Save is stored on the server (clearance_report) as an audit snapshot. */
+ (function () {
+ 'use strict';
+-var W = window, LAST = null, VIEW = 'ok', SAVED_CUT = null;
++var W = window, LAST = null, VIEW = 'ok', SAVED_CUT = null, MAXC = 70, DEFC = 50;
+ function E(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+ function toast(m, t) { try { showToast(m, t); } catch (e) {} }
+ function csvCell(v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }
+@@ -1674,22 +1690,35 @@
+ function dept() { try { return ((document.getElementById('lc-dept') || {}).value || (U.profile && U.profile.program) || '').trim(); } catch (e) { return ''; } }
+ function pctOf(x) { return x.held > 0 ? (100 * x.attended / x.held) : 0; }
+ function isOk(x, cut) { return x.held > 0 && 100 * x.attended >= cut * x.held; }      // same rule the server uses
++function hasMix(x) { return x && (x.ble != null || x.gps_in != null); }
++function mixText(x) {
++  if (!hasMix(x)) return '';
++  var p = [];
++  if (x.ble) p.push('BLE ' + x.ble); if (x.gps_in) p.push('GPS ' + x.gps_in); if (x.gps_out) p.push('outside ' + x.gps_out);
++  if (x.unconfirmed) p.push('unconfirmed ' + x.unconfirmed); if (x.manual) p.push('manual ' + x.manual);
++  return p.join(' \u00b7 ');
++}
+ function split(cut) {
+   var rows = (LAST && LAST.rows) || [], ok = [], no = [];
+   rows.forEach(function (x) { (isOk(x, cut) ? ok : no).push(x); });
+   return { ok: ok, no: no };
+ }
+-function curCut() { return parseInt((document.getElementById('lc-cut') || {}).value, 10) || (LAST && LAST.cutoff) || 75; }
++function curCut() {                                                   // 0 is a real value now, so test for a number, not for "truthy"
++  var n = parseInt((document.getElementById('lc-cut') || {}).value, 10);
++  if (!isNaN(n)) return n;
++  return LAST && typeof LAST.cutoff === 'number' ? LAST.cutoff : DEFC;
++}
+ function card() {
+   var cs = courses(), d0 = '';
+   try { d0 = (U.profile && U.profile.program) || ''; } catch (e) {}
+-  return '<div id="lc-box" class="card p-4 space-y-3"><div class="font-extrabold">Exam clearance</div>' +
+-    (cs.length ? '<p class="text-xs" style="color:var(--mut)">Who has attended enough classes to sit the exam. The cutoff applies to this report only.</p>' +
++  return '<div id="lc-box" class="card p-4 space-y-3"><div class="font-extrabold">Exam eligibility</div>' +
++    (cs.length ? '<p class="text-xs" style="color:var(--mut)">Who has attended enough classes to sit the exam. The requirement applies to this report only. Cancelled and test classes are not counted.</p>' +
+       '<select id="lc-course" class="inp uppercase font-mono font-bold">' + cs.map(function (c) { return '<option>' + E(c) + '</option>'; }).join('') + '</select>' +
+       '<input id="lc-dept" class="inp" placeholder="Department (printed on the list)" value="' + E(d0) + '">' +
+-      '<div class="flex items-center justify-between text-sm"><span>Cutoff</span><b id="lc-cutv">75%</b></div>' +
+-      '<input id="lc-cut" type="range" min="30" max="100" step="5" value="75" style="width:100%" oninput="lcCut(this.value)">' +
+-      '<button class="btn w-full" onclick="lcRun(this)">Generate clearance report</button>' +
++      '<div class="flex items-center justify-between text-sm"><span>Attendance requirement</span><b id="lc-cutv" style="font-size:1.4rem">' + DEFC + '%</b></div>' +
++      '<input id="lc-cut" aria-label="Attendance requirement percent" type="range" min="0" max="' + MAXC + '" step="5" value="' + DEFC + '" style="width:100%" oninput="lcCut(this.value)">' +
++      '<div class="flex justify-between text-[11px]" style="color:var(--mut)"><span>0% no minimum</span><span>' + MAXC + '% highest</span></div>' +
++      '<button class="btn w-full" onclick="lcRun(this)">Generate eligibility list</button>' +
+       '<button class="btn2 w-full" onclick="lcSaved(this)">Saved lists</button><div id="lc-out"></div>'
+       : '<p class="text-xs" style="color:var(--mut)">Register the courses you teach in your teaching profile first.</p>') + '</div>';
+ }
+@@ -1700,19 +1729,25 @@
+ };
+ function paint() {
+   var out = document.getElementById('lc-out'); if (!out || !LAST) return;
+-  var cut = curCut(), s = split(cut), rows = VIEW === 'ok' ? s.ok : s.no, total = s.ok.length + s.no.length;
++  var cut = curCut(), s = split(cut), total = s.ok.length + s.no.length;
++  var rows = VIEW === 'ok' ? s.ok : VIEW === 'no' ? s.no : s.ok.concat(s.no);
+   var tab = function (k, label, n) { return '<button class="' + (VIEW === k ? 'btn' : 'btn2') + ' flex-1" style="padding:8px 4px;font-size:12px" onclick="lcView(\'' + k + '\')">' + label + ' (' + n + ')</button>'; };
+-  out.innerHTML = '<div class="text-sm"><b>' + s.ok.length + '</b> of ' + total + ' students eligible at ' + cut + '% &middot; ' + LAST.held + ' classes held</div>' +
++  var tile = function (n, label, col) { return '<div class="card p-3 text-center" style="flex:1"><div style="font-size:1.6rem;font-weight:800;color:' + col + '">' + n + '</div><div class="text-[11px]" style="color:var(--mut)">' + label + '</div></div>'; };
++  out.innerHTML = '<div class="flex gap-2">' + tile(s.ok.length, 'Eligible', '#16a34a') + tile(s.no.length, 'Below ' + cut + '%', '#d97706') + tile(LAST.held, 'Classes counted', 'var(--tx)') + '</div>' +
+     (SAVED_CUT !== cut ? '<button class="btn2 w-full" onclick="lcRun(this)">Save this list at ' + cut + '%</button>' : '<div class="text-[11px]" style="color:#16a34a">Saved to your account at ' + cut + '%.</div>') +
+-    '<div class="flex gap-2">' + tab('ok', 'Eligible', s.ok.length) + tab('no', 'Ineligible', s.no.length) + '</div>' +
+-    (VIEW === 'ok' ? '<button class="btn w-full" onclick="lcExport()">Export approved list (PDF / Word / CSV)</button>' : '') +
+-    '<div style="max-height:280px;overflow:auto"><table class="w-full text-left text-xs"><thead><tr style="color:var(--mut)"><th class="py-1 pr-2">Student</th><th class="pr-2">Attended</th><th>%</th></tr></thead><tbody>' +
++    '<div class="flex gap-2">' + tab('ok', 'Eligible', s.ok.length) + tab('no', 'Below', s.no.length) + tab('all', 'All', total) + '</div>' +
++    '<div class="space-y-2"><button class="btn w-full" onclick="lcExport(\'ok\')">Export eligible students</button>' +
++    '<button class="btn2 w-full" onclick="lcExport(\'no\')">Export students below ' + cut + '%</button>' +
++    '<button class="btn2 w-full" onclick="lcExport(\'all\')">Export combined master list</button></div>' +
++    '<div style="max-height:300px;overflow:auto"><table class="w-full text-left text-xs"><thead><tr style="color:var(--mut)"><th class="py-1 pr-2">Student</th><th class="pr-2">Attended</th><th>%</th></tr></thead><tbody>' +
+     (rows.map(function (x) {
+-      return '<tr style="border-top:1px solid var(--bd)"><td class="py-1 pr-2">' + E(x.name || '-') + '<div class="font-mono" style="color:var(--mut)">' + E(x.matric || '') + '</div></td><td class="pr-2">' + x.attended + '/' + x.held + '</td><td>' + pctOf(x).toFixed(1) + '%</td></tr>';
++      var mx = mixText(x);
++      return '<tr style="border-top:1px solid var(--bd)"><td class="py-1 pr-2">' + E(x.name || '-') + '<div class="font-mono" style="color:var(--mut)">' + E(x.matric || '') + '</div>' + (mx ? '<div style="color:var(--mut)">' + E(mx) + '</div>' : '') + '</td><td class="pr-2">' + x.attended + '/' + x.held + '</td><td>' + pctOf(x).toFixed(1) + '%' + (VIEW === 'all' ? '<div style="color:' + (isOk(x, cut) ? '#16a34a' : '#d97706') + '">' + (isOk(x, cut) ? 'Eligible' : 'Below') + '</div>' : '') + '</td></tr>';
+     }).join('') || '<tr><td colspan="3" class="py-3" style="color:var(--mut)">Nobody in this group.</td></tr>') + '</tbody></table></div>';
+ }
+ W.lcCut = function (v) { var b = document.getElementById('lc-cutv'); if (b) b.textContent = v + '%'; if (LAST) paint(); };
+-W.lcView = function (k) { VIEW = k === 'no' ? 'no' : 'ok'; paint(); };
++W.lcView = function (k) { VIEW = k === 'no' ? 'no' : k === 'all' ? 'all' : 'ok'; paint(); };
++function setSlider(v) { var sl = document.getElementById('lc-cut'); if (!sl) return; sl.max = String(Math.max(MAXC, v)); sl.value = v; }   // an old saved list may be above 70
+ W.lcRun = async function (btn) {
+   var course = (document.getElementById('lc-course') || {}).value, cut = curCut(), out = document.getElementById('lc-out');
+   if (!course) return toast('Choose a course', 'error');
+@@ -1721,8 +1756,8 @@
+   if (btn) btn.disabled = false;
+   if (r.error) { out.innerHTML = ''; return toast(r.error.message, 'error'); }
+   LAST = r.data; SAVED_CUT = LAST.cutoff; VIEW = 'ok';
+-  if (!LAST.held) { LAST = null; out.innerHTML = '<div class="text-xs" style="color:var(--mut)">No saved classes for this course yet.</div>'; return; }
+-  var sl = document.getElementById('lc-cut'); if (sl) sl.value = LAST.cutoff; W.lcCut(LAST.cutoff); paint();
++  if (!LAST.held) { LAST = null; out.innerHTML = '<div class="text-xs" style="color:var(--mut)">No qualifying classes for this course yet (cancelled, test and under-size classes are not counted).</div>'; return; }
++  setSlider(LAST.cutoff); W.lcCut(LAST.cutoff); paint();
+ };
+ W.lcSaved = async function (btn) {
+   var out = document.getElementById('lc-out'); if (!out) return;
+@@ -1740,23 +1775,44 @@
+   var r = await sb.from('exam_clearance_reports').select('id,course,cutoff,held,rows,created_at').eq('id', id).maybeSingle();
+   if (r.error || !r.data) { if (out) out.innerHTML = ''; return toast('Could not open that list', 'error'); }
+   LAST = r.data; SAVED_CUT = LAST.cutoff; VIEW = 'ok';
+-  var sl = document.getElementById('lc-cut'); if (sl) sl.value = LAST.cutoff; W.lcCut(LAST.cutoff);
++  setSlider(LAST.cutoff); W.lcCut(LAST.cutoff);
+   var cs = document.getElementById('lc-course'); if (cs) { for (var i = 0; i < cs.options.length; i++) if (cs.options[i].text.replace(/\s+/g, '').toUpperCase() === LAST.course) cs.selectedIndex = i; }
+   paint();
+ };
+-W.lcExport = function () {
++/* which = 'ok' (eligible) | 'no' (below the requirement) | 'all' (combined master list with a status column) */
++W.lcExport = function (which) {
+   var D = W.__asDocs; if (!LAST || !D || !D.choose) return toast('Nothing to export', 'error');
+-  var cut = curCut(), s = split(cut), rows = s.ok, dp = dept() || 'Department not set', total = s.ok.length + s.no.length;
+-  var sub = dp + '  |  ' + LAST.held + ' classes held  |  Cutoff ' + cut + '%  |  ' + rows.length + ' of ' + total + ' approved  |  ' + D.stamp();
+-  var m = { title: 'Exam clearance - ' + LAST.course, sub: sub, cols: ['No', 'Matric', 'Full name', 'Attended', 'Final %'], w: [0.6, 2.4, 3.2, 1.2, 1],
+-    rows: rows.map(function (x, i) { return [i + 1, x.matric || '', x.name || '', x.attended + '/' + x.held, pctOf(x).toFixed(1) + '%']; }) };
++  which = which === 'no' || which === 'all' ? which : 'ok';
++  var cut = curCut(), s = split(cut), total = s.ok.length + s.no.length, dp = dept() || 'Department not set';
++  var rows = which === 'ok' ? s.ok : which === 'no' ? s.no : s.ok.concat(s.no).sort(function (a, b) { return String(a.matric || '').localeCompare(String(b.matric || '')); });
++  var name = which === 'ok' ? 'Eligible students' : which === 'no' ? 'Students below ' + cut + '%' : 'Combined master list';
++  var tag = which === 'ok' ? 'eligible' : which === 'no' ? 'below' : 'master';
++  var mix = rows.some(hasMix), st = function (x) { return isOk(x, cut) ? 'Eligible' : 'Below ' + cut + '%'; };
++  var sub = dp + '  |  ' + LAST.held + ' qualifying classes  |  Requirement ' + cut + '%  |  ' + rows.length + ' listed (' + s.ok.length + ' eligible, ' + s.no.length + ' below, ' + total + ' total)  |  ' + D.stamp();
++  var cols = ['No', 'Matric', 'Full name', 'Attended', 'Final %'], w = [0.6, 2.2, 3, 1.1, 1];
++  if (which === 'all') { cols.push('Status'); w.push(1.4); }
++  if (mix) { cols.push('Verification'); w.push(2.4); }
++  var m = { title: name + ' - ' + LAST.course, sub: sub, cols: cols, w: w,
++    rows: rows.map(function (x, i) {
++      var r = [i + 1, x.matric || '', x.name || '', x.attended + '/' + x.held, pctOf(x).toFixed(1) + '%'];
++      if (which === 'all') r.push(st(x)); if (mix) r.push(mixText(x)); return r;
++    }) };
+   var csv = function () {
+-    var head = ['# Course: ' + LAST.course, '# Department: ' + dp, '# Total sessions held: ' + LAST.held, '# Eligibility cutoff: ' + cut + '%', '# Approved students: ' + rows.length + ' of ' + total, '# ' + D.stamp()].map(function (l) { return csvCell(l); });
+-    var lines = head.concat(['No,Matric,Full name,Total attendance count,Final percentage'], rows.map(function (x, i) { return [i + 1, x.matric, x.name, x.attended, pctOf(x).toFixed(1)].map(csvCell).join(','); }));
+-    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv' })); a.download = D.slug(LAST.course) + '-approved-' + cut + '.csv'; document.body.appendChild(a); a.click(); a.remove();
++    var head = ['# List: ' + name, '# Course: ' + LAST.course, '# Department: ' + dp, '# Qualifying classes held: ' + LAST.held, '# Attendance requirement: ' + cut + '%',
++      '# Eligible: ' + s.ok.length + '  Below: ' + s.no.length + '  Total: ' + total, '# Cancelled, test and under-size classes are not counted', '# ' + D.stamp()].map(function (l) { return csvCell(l); });
++    var hdr = ['No', 'Matric', 'Full name', 'Classes attended', 'Qualifying classes', 'Final percentage'];
++    if (which === 'all') hdr.push('Status');
++    if (mix) hdr = hdr.concat(['Bluetooth verified', 'GPS in range', 'GPS outside range', 'Location unconfirmed or off', 'Lecturer corrected']);
++    var lines = head.concat([hdr.join(',')], rows.map(function (x, i) {
++      var r = [i + 1, x.matric, x.name, x.attended, x.held, pctOf(x).toFixed(1)];
++      if (which === 'all') r.push(st(x)); if (mix) r = r.concat([x.ble || 0, x.gps_in || 0, x.gps_out || 0, x.unconfirmed || 0, x.manual || 0]);
++      return r.map(csvCell).join(',');
++    }));
++    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv' })); a.download = D.slug(LAST.course) + '-' + tag + '-' + cut + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+   };
+-  D.choose(m, csv, D.slug(LAST.course) + '-approved-' + cut);
++  D.choose(m, csv, D.slug(LAST.course) + '-' + tag + '-' + cut);
+ };
++W.__asClearance = { split: split, isOk: isOk, pctOf: pctOf, mixText: mixText, curCut: curCut };
+ })();
+ /* Academic Summit - lec-delete.js v1
+    1) Lecturers can delete a class (open roster or any class in Records) only while the owner's switch is ON.
+@@ -1769,13 +1825,15 @@
+ if (typeof document === 'undefined') return;
+ function toast(m, t) { try { showToast(m, t); } catch (e) {} }
+ function isLec() { try { return U && U.role === 'lecturer'; } catch (e) { return false; } }
++var MISSING = /Could not find the function|does not exist|schema cache|best candidate/i;
++function setupMsg(e) { return e && MISSING.test(e.message || '') ? 'Deleting is not set up on the server yet. Run sql/23_lecturer_delete_wipe.sql in Supabase, then try again.' : (e && e.message) || 'Something went wrong'; }
+ function delOn(force) {
+   if (!force && ON !== null && Date.now() - ONat < 30000) return Promise.resolve(ON);
+   return Promise.resolve(sb.rpc('lecturer_delete_on')).then(function (r) { if (r && !r.error && typeof r.data === 'boolean') { ON = r.data; ONat = Date.now(); } return ON === true; }, function () { return ON === true; });
+ }
+ async function doDelete(sid) {
+   var r = await sb.rpc('delete_my_session', { p_id: sid });
+-  if (r.error) { toast(r.error.message, 'error'); return false; }
++  if (r.error) { toast(setupMsg(r.error), 'error'); return false; }
+   toast('Class deleted (' + (r.data || 0) + ' records removed)'); return true;
+ }
+ 
+@@ -1817,14 +1875,14 @@
+         '<button class="btn2 w-full" style="color:#e11d48" id="wp-wipe">Clear all attendance records</button>';
+       var anchor = document.getElementById('as-instdiag-box') || document.getElementById('as-team-box');
+       if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(box, anchor); else if (main.firstElementChild) main.firstElementChild.appendChild(box); else return;
+-      document.getElementById('wp-tog').onclick = function () { sb.rpc('admin_set_lecturer_delete', { p_on: !on }).then(function (x) { if (x.error) return toast(x.error.message, 'error'); ON = x.data; ONat = Date.now(); toast('Lecturer deleting is now ' + (x.data ? 'ON' : 'OFF')); box.remove(); paintAdmin(); }); };
++      document.getElementById('wp-tog').onclick = function () { sb.rpc('admin_set_lecturer_delete', { p_on: !on }).then(function (x) { if (x.error) return toast(setupMsg(x.error), 'error'); ON = x.data; ONat = Date.now(); toast('Lecturer deleting is now ' + (x.data ? 'ON' : 'OFF')); box.remove(); paintAdmin(); }); };
+       document.getElementById('wp-wipe').onclick = async function () {
+-        var p = await sb.rpc('admin_wipe_preview'); if (p.error) return toast(p.error.message, 'error');
++        var p = await sb.rpc('admin_wipe_preview'); if (p.error) return toast(setupMsg(p.error), 'error');
+         var c = p.data;
+         if (!confirm('This will permanently delete:\n' + c.attendance + ' attendance marks\n' + c.sessions + ' classes\n' + c.qr_sessions + ' QR classes\n' + c.clearance_reports + ' clearance reports\n\nContinue?')) return;
+         var phrase = prompt('Type exactly: WIPE ALL ATTENDANCE'); if (phrase === null) return;
+         var w = await sb.rpc('admin_wipe_attendance', { p_phrase: phrase.trim() });
+-        if (w.error) return toast(w.error.message, 'error');
++        if (w.error) return toast(setupMsg(w.error), 'error');
+         toast('All attendance records cleared'); try { localStorage.removeItem('as_live_' + uid); } catch (e) {}
+       };
+     });
+--- a/lecturer.js	2026-12-04 13:51:02.000000000 +0000
++++ b/lecturer.js	2026-12-05 02:09:51.231816990 +0000
+@@ -11,17 +11,21 @@
+     'University of Nigeria, Nsukka', 'University of Benin', 'University of Ilorin', 'Federal University of Technology, Minna'];
+   var val = function (id) { return (($(id) || {}).value || '').trim(); };
+   var rosterFilter = 'all';
+-  function rangeLabel(r) { return r.in_range === true ? 'Inside' : r.in_range === false ? 'Outside' : 'Unknown'; }
++  function rangeLabel(r) { return typeof W.asGeo === 'function' ? W.asGeo(r) : (r.in_range === true ? 'Inside' : r.in_range === false ? 'Outside' : 'Unknown'); }
+   function filteredRoster() {
+     var rows = rosterSort(rosterRows || []);
+-    if (rosterFilter === 'inside') return rows.filter(function (r) { return r.in_range === true; });
+-    if (rosterFilter === 'outside') return rows.filter(function (r) { return r.in_range === false; });
+-    if (rosterFilter === 'unknown') return rows.filter(function (r) { return r.in_range == null; });
++    var gs = function (r) { return r.geo_status || (r.method === 'ble' ? 'not_used' : r.in_range === true ? 'inside' : r.in_range === false ? 'outside' : 'unconfirmed'); };
++    var isBle = function (r) { return r.method === 'ble'; };
++    if (rosterFilter === 'inside') return rows.filter(function (r) { return !isBle(r) && gs(r) === 'inside'; });
++    if (rosterFilter === 'outside') return rows.filter(function (r) { return !isBle(r) && gs(r) === 'outside'; });
++    if (rosterFilter === 'unknown') return rows.filter(function (r) { return !isBle(r) && gs(r) === 'unconfirmed'; });
++    if (rosterFilter === 'disabled') return rows.filter(function (r) { return !isBle(r) && gs(r) === 'disabled'; });
++    if (rosterFilter === 'ble') return rows.filter(isBle);
+     return rows;
+   }
+   W.asRosterFiltered = filteredRoster;
+   W.setRosterFilter = function (v) {
+-    rosterFilter = ['all', 'inside', 'outside', 'unknown'].indexOf(v) > -1 ? v : 'all';
++    rosterFilter = ['all', 'inside', 'outside', 'unknown', 'disabled', 'ble'].indexOf(v) > -1 ? v : 'all';
+     W.paintRoster();
+   };
+ 
+@@ -199,8 +203,10 @@
+       '<option value="all"' + (rosterFilter === 'all' ? ' selected' : '') + '>All successful marks</option>' +
+       '<option value="inside"' + (rosterFilter === 'inside' ? ' selected' : '') + '>Inside the lecturer range</option>' +
+       '<option value="outside"' + (rosterFilter === 'outside' ? ' selected' : '') + '>Outside the lecturer range</option>' +
+-      '<option value="unknown"' + (rosterFilter === 'unknown' ? ' selected' : '') + '>Location unavailable / unverified</option>' +
+-      '</select><p class="text-xs" style="color:var(--mut)">Unknown includes marks without a recorded range result, including older marks. Failed attempts are not in the attendance roster and cannot be attributed to this session by the current schema.</p></div><div class="overflow-x-auto">');
++      '<option value="unknown"' + (rosterFilter === 'unknown' ? ' selected' : '') + '>Location unconfirmed</option>' +
++      '<option value="disabled"' + (rosterFilter === 'disabled' ? ' selected' : '') + '>Location turned off</option>' +
++      '<option value="ble"' + (rosterFilter === 'ble' ? ' selected' : '') + '>Verified by Bluetooth</option>' +
++      '</select><p class="text-xs" style="color:var(--mut)">Bluetooth marks are proximity evidence and are never counted as GPS range. Students who did not try, or whose attempt failed, are listed in the Session accounting card below.</p></div><div class="overflow-x-auto">');
+     return rosterHtml + '<div class="card p-4 mt-4 space-y-2" style="border:1px solid rgba(225,29,72,.4)"><div class="font-extrabold text-xs" style="color:#e11d48">Danger zone</div>' +
+       '<p class="text-[11px] text-slate-500">Deletes the open roster and every attendance record inside it. Export the CSV first if you need it.</p><button class="btn2 w-full" style="color:#e11d48" onclick="deleteRoster()">Delete this roster</button></div>';
+   };
+--- a/lect2.js	2026-12-04 13:51:02.000000000 +0000
++++ b/lect2.js	2026-12-05 02:11:54.983210362 +0000
+@@ -27,17 +27,18 @@
+   roster: S0 + '<path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+   plan: S0 + '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>',
+   records: S0 + '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>',
+-  prof: S0 + '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>'
++  prof: S0 + '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
++  tt: S0 + '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><circle cx="12" cy="16" r="3"/><path d="M12 14.7V16l1 .6"/></svg>'
+ };
+-var OR = ['home', 'roster', 'records', 'prof'];
+-var LB = { home: 'Attendance', roster: 'Roster', records: 'Records', prof: 'Profile' };
++var OR = ['home', 'roster', 'plan', 'tt', 'prof'];
++var LB = { home: 'Attendance', roster: 'Roster', plan: 'Planner', tt: 'Timetable', prof: 'Profile' };   // Records and Exam eligibility now open from Roster
+ function paintLec() {
+   if (!isLec()) return;
+   var probe = document.querySelector('[data-n="home"].bn'); if (!probe) return;
+   var bar = probe.parentNode;
+   bar.innerHTML = OR.map(function (v) {
+     return '<button type="button" data-n="' + v + '" onclick="go(\'' + v + '\')" class="bn flex-1 flex flex-col items-center gap-1 py-2 ' +
+-      (v === view ? 'text-violet-600 dark:text-violet-400' : 'text-slate-500') + '" style="background:none;border:none;cursor:pointer">' +
++      ((v === view || (v === 'roster' && view === 'records')) ? 'text-violet-600 dark:text-violet-400' : 'text-slate-500') + '" style="background:none;border:none;cursor:pointer">' +
+       (GL[v] || '') + '<span class="text-[10px] font-bold">' + LB[v] + '</span></button>';
+   }).join('');
+ }
+--- a/ble.js	2026-12-04 13:51:02.000000000 +0000
++++ b/ble.js	2026-12-05 02:10:19.687243602 +0000
+@@ -1,5 +1,6 @@
+-/* Academic Summit - ble.js v5
+-   v5: plain-language messages ("Nearby check-in"); technical reasons are kept in window.__asBleLast for support, not shown to users.
++/* Academic Summit - ble.js v6
++   v6: starting Nearby check-in also opens the server's 2-minute check-in window (sql/24); ASBleReopenWindow() reopens it (audited on the server).
++   v5   v5: plain-language messages ("Nearby check-in"); technical reasons are kept in window.__asBleLast for support, not shown to users.
+    (v4 notes follow)
+    Academic Summit - ble.js v4 (Bluetooth proximity attendance, runs ALONGSIDE the code and QR methods)
+    v4: finds the database client correctly. The app declares it as `const sb`, which is NOT a property of window, so v3 always
+@@ -9,7 +10,7 @@
+    current and previous token for 90 s and writes the mark into the normal attendance table (method 'ble').
+    Inert on the website and in an APK without the plugin: no buttons, no toasts. NOT TESTED ON REAL HARDWARE. */
+ (function () {
+-  if (window.__asBle) return; window.__asBle = '5';
++  if (window.__asBle) return; window.__asBle = '6';
+ 
+   var SVC = '0000fe61-0000-1000-8000-00805f9b34fb';
+   var ROTATE_MS = 45000, MAX_LECTURE_MS = 4 * 3600 * 1000;
+@@ -79,10 +80,18 @@
+     window.ASBleLecturerStop();
+     L.id = sessionId; L.stopAt = Date.now() + MAX_LECTURE_MS; L.warned = false;
+     advertise(); L.timer = setInterval(advertise, ROTATE_MS);
++    openWindow();
+     return Promise.resolve(true);
+   };
++  /* the DATABASE decides when check-in closes (2 minutes by default). Before sql/24 is installed this fails quietly and nothing changes. */
++  function openWindow() {
++    if (!L.id) return Promise.resolve(null);
++    return rpc('open_checkin_window', { p_session: L.id, p_minutes: 2 }).then(function (until) { L.until = until ? Date.parse(until) : 0; return until; }, function () { return null; });
++  }
++  window.ASBleReopenWindow = function () { return openWindow(); };
++  window.ASBleWindowEndsAt = function () { return L.until || 0; };
+   window.ASBleLecturerStop = function () {
+-    if (L.timer) clearInterval(L.timer); L.timer = null; L.id = null;
++    if (L.timer) clearInterval(L.timer); L.timer = null; L.until = 0; L.id = null;
+     var p = plug(); if (p) Promise.resolve(p.stopAdvertising()).catch(function () {});
+     pill(null);
+   };
+@@ -129,5 +138,5 @@
+     rpc('ble_mark', q[0].m).then(function () { q.shift(); localStorage.setItem('as_ble_queue', JSON.stringify(q)); }, function () {});
+   }, 15000);
+ 
+-  window.ASBle = { SVC: SVC, available: window.ASBleAvailable, lecturerStart: window.ASBleLecturerStart, lecturerStop: window.ASBleLecturerStop, studentMark: window.ASBleStudentMark };
++  window.ASBle = { reopenWindow: window.ASBleReopenWindow, windowEndsAt: window.ASBleWindowEndsAt, SVC: SVC, available: window.ASBleAvailable, lecturerStart: window.ASBleLecturerStart, lecturerStop: window.ASBleLecturerStop, studentMark: window.ASBleStudentMark };
+ })();
+--- a/studyhub3.js	2026-12-04 13:51:02.000000000 +0000
++++ b/studyhub3.js	2026-12-05 02:10:58.419307339 +0000
+@@ -283,21 +283,76 @@
+     s.onerror=function(){reject(new Error('PDF reader could not load.'));}; document.head.appendChild(s);
+   });
+ }
++var MAX_PAGES = 200, TEXT_CAP = 250000, THIN_WORDS = 15;
++/* Reads a PDF with StudyEngine's page reconstruction (lines, headings, table cells, running headers removed) when it is loaded, and falls back
++   to plain joining only if it is not. Resolved at call time because studyengine.js loads after this file. Also reports how good the text is,
++   so the student can see it BEFORE it feeds practice questions. */
+ async function extractPdf(blob) {
+-  var lib=await loadPdfLib(), doc=await lib.getDocument({data:await blob.arrayBuffer()}).promise, pages=[], n=Math.min(doc.numPages,200);
+-  for(var i=1;i<=n;i++){var tc=await (await doc.getPage(i)).getTextContent();pages.push(tc.items.map(function(x){return x.str;}).join(' ').replace(/\s+/g,' ').trim());}
+-  return { text:pages.join('\n\n'), pages:doc.numPages };
++  var lib=await loadPdfLib(), doc=await lib.getDocument({data:await blob.arrayBuffer()}).promise, SE=W.StudyEngine,
++      smart=!!(SE && typeof SE.pageToText==='function'), n=Math.min(doc.numPages,MAX_PAGES), pages=[], perPage=[], thin=[];
++  for(var i=1;i<=n;i++){
++    var pg=await doc.getPage(i), vp=pg.getViewport ? pg.getViewport({scale:1}) : {height:0}, tc=await pg.getTextContent(), t;
++    if(smart){ try { t=SE.pageToText(tc.items, vp.height); } catch(e) { t=null; } }
++    if(t==null) t=tc.items.map(function(x){return x.str;}).join(' ').replace(/[ \t]+/g,' ').trim();
++    pages.push(t); var w=words(t); perPage.push(w); if(w<THIN_WORDS) thin.push(i);
++  }
++  var text = (smart && typeof SE.joinPages==='function') ? SE.joinPages(pages) : pages.join('\n\n');
++  var total=words(text);
++  return { text:text, pages:doc.numPages, processed:n, capped:doc.numPages>n, perPage:perPage, thinPages:thin, words:total, structured:smart,
++           scanned: n>0 && thin.length >= Math.ceil(n*0.6) };
+ }
+ function materialStoreKey() {
+   var id=uidValue() || 'me';
+   return 'as_mat_'+id;
+ }
++/* Returns { ok, duplicate, truncated, lostWords, words, error }. Never throws. The material is stored whole up to TEXT_CAP characters;
++   if more arrives, the student is TOLD how much was left out (the old code cut it off silently). The same PDF added twice is not appended twice. */
+ function saveExtractedText(code, text) {
+   var key=materialStoreKey(), m={};
+   try { m=JSON.parse(localStorage.getItem(key)) || {}; } catch(e) {}
+-  var old=m[code], all=(old && old.text ? old.text+'\n\n' : '')+text;
+-  m[code]={text:all.slice(0,250000),words:words(all),added:localDate()};
+-  localStorage.setItem(key,JSON.stringify(m));
++  var old=m[code], oldText=(old && old.text) ? old.text : '', probe=String(text).replace(/\s+/g,' ').trim().slice(0,300);
++  if(probe.length>=60 && oldText.replace(/\s+/g,' ').indexOf(probe)>=0) return { ok:true, duplicate:true, truncated:false, lostWords:0, words:words(oldText) };
++  var all=(oldText ? oldText+'\n\n' : '')+text, kept=all.slice(0,TEXT_CAP), truncated=all.length>TEXT_CAP, lost=truncated ? words(all.slice(TEXT_CAP)) : 0;
++  m[code]={text:kept,words:words(kept),added:localDate()};
++  try { localStorage.setItem(key,JSON.stringify(m)); }
++  catch(e) { return { ok:false, error:'storage', truncated:false, lostWords:0, words:0 }; }
++  return { ok:true, duplicate:false, truncated:truncated, lostWords:lost, words:m[code].words };
++}
++/* Shows the extracted text summary and asks the student to confirm. Resolves true to use it, false to keep only the PDF. */
++function previewExtract(name, parsed) {
++  return new Promise(function(resolve){
++    if(typeof document==='undefined' || !document.body || !document.createElement) return resolve(true);
++    var old=document.getElementById('as3-pdf-preview'); if(old) old.remove();
++    var el=document.createElement('div'); el.id='as3-pdf-preview';
++    el.style.cssText='position:fixed;inset:0;z-index:9500;background:rgba(2,18,12,.72);display:grid;place-items:center;padding:16px';
++    var sample=esc(String(parsed.text).replace(/\n{3,}/g,'\n\n').slice(0,700));
++    var notes=[];
++    if(!parsed.structured) notes.push('Layout analysis was not available, so line breaks and headings may be missing.');
++    if(parsed.capped) notes.push('Only the first '+parsed.processed+' of '+parsed.pages+' pages were read.');
++    if(parsed.thinPages.length) notes.push(parsed.thinPages.length+' page'+(parsed.thinPages.length>1?'s have':' has')+' little or no selectable text'+(parsed.thinPages.length<=12 ? ' (page '+parsed.thinPages.join(', ')+')' : '')+'. Pictures of text are not read.');
++    el.innerHTML='<div style="background:var(--card,#fff);color:var(--tx,#0e1217);border:1px solid var(--bd,#cdd4db);border-radius:18px;max-width:460px;width:100%;max-height:88vh;overflow:auto;padding:18px">'+
++      '<div style="font-weight:800;font-size:1.05rem">Check the notes we found</div>'+
++      '<div style="font-size:.78rem;color:var(--mut,#56616b);margin:4px 0 10px">'+esc(name)+'</div>'+
++      '<div style="display:flex;gap:8px;margin-bottom:10px"><div style="flex:1;text-align:center;padding:8px;border-radius:12px;background:var(--sub,#e6ebef)"><b style="font-size:1.2rem">'+parsed.pages+'</b><div style="font-size:.7rem">pages</div></div>'+
++      '<div style="flex:1;text-align:center;padding:8px;border-radius:12px;background:var(--sub,#e6ebef)"><b style="font-size:1.2rem">'+(parsed.processed-parsed.thinPages.length)+'</b><div style="font-size:.7rem">pages with text</div></div>'+
++      '<div style="flex:1;text-align:center;padding:8px;border-radius:12px;background:var(--sub,#e6ebef)"><b style="font-size:1.2rem">'+parsed.words+'</b><div style="font-size:.7rem">words</div></div></div>'+
++      (notes.length?'<div style="font-size:.78rem;line-height:1.5;margin-bottom:10px;color:#b45309">'+notes.map(esc).join('<br>')+'</div>':'')+
++      '<div style="font-size:.72rem;color:var(--mut,#56616b);margin-bottom:4px">Start of the text</div>'+
++      '<pre style="white-space:pre-wrap;font:inherit;font-size:.78rem;line-height:1.5;padding:10px;border-radius:12px;background:var(--sub,#e6ebef);max-height:200px;overflow:auto;margin:0 0 12px">'+sample+'</pre>'+
++      '<div style="font-size:.74rem;color:var(--mut,#56616b);margin-bottom:12px">Practice questions are made from this text. If it looks scrambled or incomplete, keep only the PDF and paste clean notes instead.</div>'+
++      '<div style="display:flex;gap:8px"><button type="button" id="as3-pv-no" style="flex:1;min-height:46px;border-radius:14px;border:1px solid var(--bd,#cdd4db);background:var(--sub,#e6ebef);color:inherit;font-weight:800">Keep PDF only</button>'+
++      '<button type="button" id="as3-pv-yes" style="flex:1;min-height:46px;border-radius:14px;border:0;background:linear-gradient(135deg,#059669,#10b981);color:#fff;font-weight:800">Use for practice</button></div></div>';
++    document.body.appendChild(el);
++    var done=function(v){ el.remove(); resolve(v); };
++    el.querySelector('#as3-pv-yes').onclick=function(){ done(true); };
++    el.querySelector('#as3-pv-no').onclick=function(){ done(false); };
++  });
++}
++function reportSave(res, name) {
++  if(!res.ok) return toast('Your phone is out of space, so the notes were not saved. Free some space and add the PDF again.','error');
++  if(res.duplicate) return toast('These notes were already in this course, so nothing was added twice.','warning');
++  if(res.truncated) return toast('Saved, but this course now holds more than the limit. The last '+res.lostWords+' words were left out. Split the material across courses to keep all of it.','warning');
++  toast((name ? name+': ' : '')+'notes are ready for practice ('+res.words+' words).');
+ }
+ async function uploadPdf(input) {
+   var file=input && input.files && input.files[0], code=currentCourseCode(), owner=uidValue();
+@@ -311,15 +366,16 @@
+     var id=safeId(), row={id:id,owner:owner,course:code,courseKey:codeKey(code),name:file.name,size:file.size,type:'application/pdf',addedAt:new Date().toISOString(),blob:file,cloud:false};
+     await pdfPut(row);
+     toast('PDF saved on this device. Preparing searchable notes...');
+-    var parsed=await extractPdf(file); row.pages=parsed.pages; row.wordCount=words(parsed.text); await pdfPut(row);
+-    if(words(parsed.text)>=30) {
+-      saveExtractedText(code,parsed.text);
+-      var note=document.getElementById('sx-notes'); if(note) note.value='';
+-      if(typeof W.sxMatSave==='function') {
+-        // The extracted text is already saved into the canonical material store.
+-        toast('PDF saved and its text is ready for practice.');
+-      }
+-    } else toast('PDF saved, but it contains little selectable text. It may be a scanned document.');
++    var parsed=await extractPdf(file); row.pages=parsed.pages; row.wordCount=parsed.words; await pdfPut(row);
++    if(parsed.words>=30 && !parsed.scanned) {
++      var use=await previewExtract(file.name, parsed);
++      if(use) {
++        reportSave(saveExtractedText(code,parsed.text), file.name);
++        var note=document.getElementById('sx-notes'); if(note) note.value='';
++      } else toast('PDF kept. No notes were added for practice.');
++    } else if(parsed.scanned) {
++      toast('PDF saved. Most of its '+parsed.pages+' pages are pictures of text, which this app cannot read yet, so no practice questions can be made from it. Paste the text or use a PDF with selectable text.','warning');
++    } else toast('PDF saved, but it has too little selectable text ('+parsed.words+' words) to practise from.','warning');
+     var cloud=await cloudUpload(row);
+     if(cloud.cloud) { await pdfPut(row); toast('PDF saved on this device and synced to your account.'); }
+     else toast('PDF saved on this device. Cloud sync unavailable: '+(cloud.reason||'check storage setup')+'.','warning');
+@@ -424,8 +480,8 @@
+     await pdfPut(row);
+     try {
+       var parsed=await extractPdf(d.data);
+-      row.pages=parsed.pages; row.wordCount=words(parsed.text);
+-      if(row.wordCount>=30) saveExtractedText(row.course,parsed.text);
++      row.pages=parsed.pages; row.wordCount=parsed.words;
++      if(row.wordCount>=30 && !parsed.scanned) { var rr=saveExtractedText(row.course,parsed.text); if(rr.ok && (rr.truncated || !rr.ok)) reportSave(rr, row.name); }
+       await pdfPut(row);
+     } catch(parseError) {}
+     toast('PDF restored to this device and its course material is ready.');
+@@ -433,4 +489,5 @@
+     return row;
+   } catch(e){toast('Could not restore PDF: '+(e.message||e),'error');}
+ };
++  W.__as3Test = { extractPdf: extractPdf, saveExtractedText: saveExtractedText, previewExtract: previewExtract, materialStoreKey: materialStoreKey };
+ })();
+--- a/tests/run.js	2026-12-04 13:51:02.000000000 +0000
++++ b/tests/run.js	2026-12-05 07:03:20.564169153 +0000
+@@ -1,7 +1,7 @@
+ #!/usr/bin/env node
+ /* Run every test:  node tests/run.js   (from the repo root; needs only Node). Exit code 1 if anything fails. */
+ const L = require('./lib');
+-const files = ['hub', 'ble', 'console', 'leccourse', 'profilehub', 'demotefix', 'learnflow'];
++const files = ['hub', 'ble', 'console', 'leccourse', 'profilehub', 'demotefix', 'learnflow', 'pdfingest'];
+ (async () => {
+   for (const f of files) { console.log('\n' + f + '.test.js'); try { await require('./' + f + '.test.js')(); } catch (e) { L.check(f + ' ran without crashing: ' + (e && e.message), false); } }
+   const s = L.summary(); console.log('\n' + s.pass + ' passed, ' + s.fail + ' failed'); process.exit(s.fail ? 1 : 0);

@@ -1,5 +1,6 @@
-/* Academic Summit - ble.js v5
-   v5: plain-language messages ("Nearby check-in"); technical reasons are kept in window.__asBleLast for support, not shown to users.
+/* Academic Summit - ble.js v6
+   v6: starting Nearby check-in also opens the server's 2-minute check-in window (sql/24); ASBleReopenWindow() reopens it (audited on the server).
+   v5   v5: plain-language messages ("Nearby check-in"); technical reasons are kept in window.__asBleLast for support, not shown to users.
    (v4 notes follow)
    Academic Summit - ble.js v4 (Bluetooth proximity attendance, runs ALONGSIDE the code and QR methods)
    v4: finds the database client correctly. The app declares it as `const sb`, which is NOT a property of window, so v3 always
@@ -9,7 +10,7 @@
    current and previous token for 90 s and writes the mark into the normal attendance table (method 'ble').
    Inert on the website and in an APK without the plugin: no buttons, no toasts. NOT TESTED ON REAL HARDWARE. */
 (function () {
-  if (window.__asBle) return; window.__asBle = '5';
+  if (window.__asBle) return; window.__asBle = '6';
 
   var SVC = '0000fe61-0000-1000-8000-00805f9b34fb';
   var ROTATE_MS = 45000, MAX_LECTURE_MS = 4 * 3600 * 1000;
@@ -79,10 +80,18 @@
     window.ASBleLecturerStop();
     L.id = sessionId; L.stopAt = Date.now() + MAX_LECTURE_MS; L.warned = false;
     advertise(); L.timer = setInterval(advertise, ROTATE_MS);
+    openWindow();
     return Promise.resolve(true);
   };
+  /* the DATABASE decides when check-in closes (2 minutes by default). Before sql/24 is installed this fails quietly and nothing changes. */
+  function openWindow() {
+    if (!L.id) return Promise.resolve(null);
+    return rpc('open_checkin_window', { p_session: L.id, p_minutes: 2 }).then(function (until) { L.until = until ? Date.parse(until) : 0; return until; }, function () { return null; });
+  }
+  window.ASBleReopenWindow = function () { return openWindow(); };
+  window.ASBleWindowEndsAt = function () { return L.until || 0; };
   window.ASBleLecturerStop = function () {
-    if (L.timer) clearInterval(L.timer); L.timer = null; L.id = null;
+    if (L.timer) clearInterval(L.timer); L.timer = null; L.until = 0; L.id = null;
     var p = plug(); if (p) Promise.resolve(p.stopAdvertising()).catch(function () {});
     pill(null);
   };
@@ -129,5 +138,5 @@
     rpc('ble_mark', q[0].m).then(function () { q.shift(); localStorage.setItem('as_ble_queue', JSON.stringify(q)); }, function () {});
   }, 15000);
 
-  window.ASBle = { SVC: SVC, available: window.ASBleAvailable, lecturerStart: window.ASBleLecturerStart, lecturerStop: window.ASBleLecturerStop, studentMark: window.ASBleStudentMark };
+  window.ASBle = { reopenWindow: window.ASBleReopenWindow, windowEndsAt: window.ASBleWindowEndsAt, SVC: SVC, available: window.ASBleAvailable, lecturerStart: window.ASBleLecturerStart, lecturerStop: window.ASBleLecturerStop, studentMark: window.ASBleStudentMark };
 })();

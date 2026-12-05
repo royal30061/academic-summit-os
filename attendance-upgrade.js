@@ -1,3 +1,15 @@
+/* Shared labels so every roster, record and export names the verification method and the location evidence the same way. */
+(function () {
+  var W = window; if (W.asGeo) return;
+  W.asVia = function (r) { var m = r && r.method; return m === 'ble' ? 'BLE' : m === 'qr' ? 'QR' : m === 'manual' ? 'Manual' : 'Code'; };
+  W.asGeo = function (r) {
+    if (!r) return 'Unknown';
+    var g = r.geo_status;
+    if (g === 'inside') return 'Inside'; if (g === 'outside') return 'Outside'; if (g === 'disabled') return 'Location off'; if (g === 'unconfirmed') return 'Unconfirmed';
+    if (g === 'not_used') return r.method === 'ble' ? 'Bluetooth' : 'Not used';
+    return r.method === 'ble' ? 'Bluetooth' : (r.in_range === true ? 'Inside' : r.in_range === false ? 'Outside' : 'Unknown');   // rows from before sql/24
+  };
+})();
 (function(){if(window.__asUpgrade)return;window.__asUpgrade='20';try{console.log('Academic Summit attendance upgrade v20 loaded')}catch(e){}
 /* Academic Summit - session-min.js v1
    Ghost-session fix. A class that never reached the minimum head-count is hidden from the lecturer's
@@ -204,10 +216,10 @@ W.exportRosterCSV = function () {
   var course = (rows[0].course || (rows[0].sessions && rows[0].sessions.course) || '');
   var m = {
     title: 'Attendance roster' + (course ? ' - ' + course : ''), sub: rows.length + ' successful mark(s)  |  exported ' + stamp(),
-    cols: ['No', 'Name', 'Matric', 'Course', 'Time', 'Method', 'Range'], w: [0.5, 2.5, 2.2, 1.5, 2.2, 1, 1],
+    cols: ['No', 'Name', 'Matric', 'Course', 'Time', 'Verified by', 'Location evidence'], w: [0.5, 2.4, 2.1, 1.4, 2.1, 1.1, 1.4],
     rows: rows.map(function (r, i) {
-      var p = r.profiles || {}, range = r.in_range === true ? 'Inside' : r.in_range === false ? 'Outside' : 'Unknown';
-      return [i + 1, p.name || '', p.matric || '', r.course || (r.sessions && r.sessions.course) || '', r.marked_at ? new Date(r.marked_at).toLocaleString() : '', r.method === 'manual' ? 'Manual' : 'Code', range];
+      var p = r.profiles || {}, range = W.asGeo(r);
+      return [i + 1, p.name || '', p.matric || '', r.course || (r.sessions && r.sessions.course) || '', r.marked_at ? new Date(r.marked_at).toLocaleString() : '', W.asVia(r), range];
     })
   };
   choose(m, csvRoster, slug(course) + '-roster-' + day());
@@ -401,7 +413,7 @@ W.recOpen = async function (id) {
       (rows.map(function (x, i) {
         var p = x.profiles || {};
         return '<tr style="border-top:1px solid var(--bd)"><td class="py-2 pr-2">' + (i + 1) + '</td><td class="pr-2">' + E(p.name || '\u2014') + '</td><td class="pr-2 font-mono">' + E(p.matric || '\u2014') +
-          '</td><td>' + E(T(x.marked_at)) + (x.in_range === true ? ' <span style="color:#16a34a" title="Inside class range">\u2713</span>' : (x.in_range === false ? ' <span style="color:#d97706" title="Outside class range">!</span>' : '')) + (x.method === 'manual' ? ' <span style="color:var(--mut)">(M)</span>' : '') + '</td></tr>';
+          '</td><td>' + E(T(x.marked_at)) + (x.method !== 'ble' && x.in_range === true ? ' <span style="color:#16a34a" title="Inside class range">\u2713</span>' : (x.method !== 'ble' && x.in_range === false ? ' <span style="color:#d97706" title="Outside class range">!</span>' : '')) + ' <span style="color:var(--mut)">(' + E(W.asVia(x)) + (x.geo_status === 'disabled' ? ', location off' : '') + ')</span>' + '</td></tr>';
       }).join('') || '<tr><td colspan="4" class="py-3">Nobody has marked this class.</td></tr>') + '</tbody></table>' +
       (rows.some(function (x) { return x.in_range === true || x.in_range === false; }) ? '<div class="text-[11px]" style="color:var(--mut)">\u2713 = inside the class range. ! = outside it (worth a look).</div>' : '') + '</div>';
   } catch (e) { console.error('recOpen', e); list.textContent = 'Could not load this list: ' + e.message; }
@@ -412,11 +424,11 @@ W.recExport = function () {
   var s = OPEN.s, rows = OPEN.rows;
   var m = {
     title: 'Attendance - ' + (s.course || ''), sub: (s.topic ? s.topic + '  |  ' : '') + DT(s.created_at) + '  |  ' + rows.length + ' present',
-    cols: ['No', 'Name', 'Matric', 'Time', 'In range'], w: [0.6, 3, 2.4, 1.4, 1.2],
-    rows: rows.map(function (x, i) { var p = x.profiles || {}; return [i + 1, p.name || '', p.matric || '', T(x.marked_at), x.in_range === true ? 'Yes' : (x.in_range === false ? 'No' : '')]; })
+    cols: ['No', 'Name', 'Matric', 'Time', 'Verified by', 'Location evidence'], w: [0.5, 2.6, 2.1, 1.3, 1.1, 1.5],
+    rows: rows.map(function (x, i) { var p = x.profiles || {}; return [i + 1, p.name || '', p.matric || '', T(x.marked_at), W.asVia(x), W.asGeo(x)]; })
   };
   var csv = function () {
-    var lines = ['No,Name,Matric,Time,In range'].concat(m.rows.map(function (r) { return r.map(csvCell).join(','); }));
+    var lines = ['No,Name,Matric,Time,Verified by,Location evidence'].concat(m.rows.map(function (r) { return r.map(csvCell).join(','); }));
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
     a.download = D.slug(s.course) + '-' + D.day(new Date(s.created_at)) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
   };
@@ -433,9 +445,9 @@ W.paintRoster = function () {
     var th = body.parentNode && body.parentNode.querySelector('thead tr');
     if (th) th.innerHTML = '<th class="p-3">#</th><th class="p-3">Matric</th><th class="p-3">Course</th><th class="p-3">Date</th><th class="p-3">Via</th><th class="p-3">Range</th>';
     body.innerHTML = rows.map(function (r, i) {
-      var p = r.profiles || {}, range = r.in_range === true ? 'Inside' : r.in_range === false ? 'Outside' : 'Unknown';
+      var p = r.profiles || {}, range = W.asGeo(r);
       return '<tr><td class="p-3">' + (i + 1) + '</td><td class="p-3 font-mono text-xs">' + E(p.matric || p.name || '\u2014') + '</td><td class="p-3 text-xs">' + E(r.course || (r.sessions && r.sessions.course) || '') +
-        '</td><td class="p-3 text-xs">' + E(T(r.marked_at || r.created_at)) + '</td><td class="p-3 text-xs">' + (r.method === 'manual' ? 'M' : 'OTP') + '</td><td class="p-3 text-xs">' + range + '</td></tr>';
+        '</td><td class="p-3 text-xs">' + E(T(r.marked_at || r.created_at)) + '</td><td class="p-3 text-xs">' + E(W.asVia(r)) + '</td><td class="p-3 text-xs">' + range + '</td></tr>';
     }).join('') || '<tr><td class="p-3" colspan="6" style="color:var(--mut)">No marks match this filter.</td></tr>';
   } catch (e) { if (typeof paintBase === 'function') paintBase.apply(this, arguments); }
 };
@@ -561,15 +573,16 @@ var GL = {
   roster: S0 + '<path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
   records: S0 + '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>',
   plan: S0 + '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M8 2v4M16 2v4M3 10h18M8 14h3"/></svg>',
-  prof: S0 + '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>'
+  prof: S0 + '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+  tt: S0 + '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><circle cx="12" cy="16" r="3"/><path d="M12 14.7V16l1 .6"/></svg>'
 };
-var OR = ['home', 'roster', 'records', 'plan', 'prof'], LB = { home: 'Attendance', roster: 'Roster', records: 'Records', plan: 'Planner', prof: 'Profile' };
+var OR = ['home', 'roster', 'plan', 'tt', 'prof'], LB = { home: 'Attendance', roster: 'Roster', plan: 'Planner', tt: 'Timetable', prof: 'Profile' };   // Records + Exam eligibility open from Roster
 function paintNav() {
   if (!isLec()) return;
   var probe = document.querySelector('[data-n="home"].bn'); if (!probe) return;
   probe.parentNode.innerHTML = OR.map(function (v) {
     return '<button type="button" data-n="' + v + '" onclick="go(\'' + v + '\')" class="bn flex-1 flex flex-col items-center gap-1 py-2 ' +
-      (v === view ? 'text-violet-600 dark:text-violet-400' : 'text-slate-500') + '" style="background:none;border:none;cursor:pointer">' + GL[v] + '<span class="text-[10px] font-bold">' + LB[v] + '</span></button>';
+      ((v === view || (v === 'roster' && view === 'records')) ? 'text-violet-600 dark:text-violet-400' : 'text-slate-500') + '" style="background:none;border:none;cursor:pointer">' + GL[v] + '<span class="text-[10px] font-bold">' + LB[v] + '</span></button>';
   }).join('');
 }
 
@@ -1658,15 +1671,18 @@ W.go = function (v) {
   return r;
 };
 })();
-/* Academic Summit - lec-clearance.js v2
-   Lecturer "Exam clearance": pick a course and a cutoff (30-100%, default 75). The cutoff belongs to THIS report only;
-   it never changes the school-wide pass mark. Students who registered the course but never attended show at 0%.
-   v2: Eligible / Ineligible views that re-split instantly when the cutoff moves; the export lists the APPROVED students with
-   course, department, classes held and cutoff; "Saved lists" reopens earlier snapshots from the server on any device.
+/* Academic Summit - lec-clearance.js v3
+   Lecturer "Exam eligibility": pick a course and the attendance requirement with a slider from 0% to 70% (default 50%). The slider belongs to THIS
+   report only; it never changes the school-wide pass mark. Students who registered the course but never attended show at 0%.
+   v3: slider 0-70 (a 0% requirement is now honoured: the old code treated 0 as "not set" and used the default instead);
+       three exports - Eligible, Below the requirement, and a combined master list with a status column;
+       each student shows how their classes were verified (Bluetooth / GPS in range / GPS outside / location unconfirmed / manual);
+       cancelled classes, test classes and classes under the minimum size are not counted (done on the server, sql/24).
+   v2: Eligible / Ineligible views that re-split instantly when the slider moves; "Saved lists" reopens earlier snapshots from the server.
    Every Generate / Save is stored on the server (clearance_report) as an audit snapshot. */
 (function () {
 'use strict';
-var W = window, LAST = null, VIEW = 'ok', SAVED_CUT = null;
+var W = window, LAST = null, VIEW = 'ok', SAVED_CUT = null, MAXC = 70, DEFC = 50;
 function E(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function toast(m, t) { try { showToast(m, t); } catch (e) {} }
 function csvCell(v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }
@@ -1674,22 +1690,35 @@ function courses() { try { return ((U.lec && U.lec.courses) || []).filter(functi
 function dept() { try { return ((document.getElementById('lc-dept') || {}).value || (U.profile && U.profile.program) || '').trim(); } catch (e) { return ''; } }
 function pctOf(x) { return x.held > 0 ? (100 * x.attended / x.held) : 0; }
 function isOk(x, cut) { return x.held > 0 && 100 * x.attended >= cut * x.held; }      // same rule the server uses
+function hasMix(x) { return x && (x.ble != null || x.gps_in != null); }
+function mixText(x) {
+  if (!hasMix(x)) return '';
+  var p = [];
+  if (x.ble) p.push('BLE ' + x.ble); if (x.gps_in) p.push('GPS ' + x.gps_in); if (x.gps_out) p.push('outside ' + x.gps_out);
+  if (x.unconfirmed) p.push('unconfirmed ' + x.unconfirmed); if (x.manual) p.push('manual ' + x.manual);
+  return p.join(' \u00b7 ');
+}
 function split(cut) {
   var rows = (LAST && LAST.rows) || [], ok = [], no = [];
   rows.forEach(function (x) { (isOk(x, cut) ? ok : no).push(x); });
   return { ok: ok, no: no };
 }
-function curCut() { return parseInt((document.getElementById('lc-cut') || {}).value, 10) || (LAST && LAST.cutoff) || 75; }
+function curCut() {                                                   // 0 is a real value now, so test for a number, not for "truthy"
+  var n = parseInt((document.getElementById('lc-cut') || {}).value, 10);
+  if (!isNaN(n)) return n;
+  return LAST && typeof LAST.cutoff === 'number' ? LAST.cutoff : DEFC;
+}
 function card() {
   var cs = courses(), d0 = '';
   try { d0 = (U.profile && U.profile.program) || ''; } catch (e) {}
-  return '<div id="lc-box" class="card p-4 space-y-3"><div class="font-extrabold">Exam clearance</div>' +
-    (cs.length ? '<p class="text-xs" style="color:var(--mut)">Who has attended enough classes to sit the exam. The cutoff applies to this report only.</p>' +
+  return '<div id="lc-box" class="card p-4 space-y-3"><div class="font-extrabold">Exam eligibility</div>' +
+    (cs.length ? '<p class="text-xs" style="color:var(--mut)">Who has attended enough classes to sit the exam. The requirement applies to this report only. Cancelled and test classes are not counted.</p>' +
       '<select id="lc-course" class="inp uppercase font-mono font-bold">' + cs.map(function (c) { return '<option>' + E(c) + '</option>'; }).join('') + '</select>' +
       '<input id="lc-dept" class="inp" placeholder="Department (printed on the list)" value="' + E(d0) + '">' +
-      '<div class="flex items-center justify-between text-sm"><span>Cutoff</span><b id="lc-cutv">75%</b></div>' +
-      '<input id="lc-cut" type="range" min="30" max="100" step="5" value="75" style="width:100%" oninput="lcCut(this.value)">' +
-      '<button class="btn w-full" onclick="lcRun(this)">Generate clearance report</button>' +
+      '<div class="flex items-center justify-between text-sm"><span>Attendance requirement</span><b id="lc-cutv" style="font-size:1.4rem">' + DEFC + '%</b></div>' +
+      '<input id="lc-cut" aria-label="Attendance requirement percent" type="range" min="0" max="' + MAXC + '" step="5" value="' + DEFC + '" style="width:100%" oninput="lcCut(this.value)">' +
+      '<div class="flex justify-between text-[11px]" style="color:var(--mut)"><span>0% no minimum</span><span>' + MAXC + '% highest</span></div>' +
+      '<button class="btn w-full" onclick="lcRun(this)">Generate eligibility list</button>' +
       '<button class="btn2 w-full" onclick="lcSaved(this)">Saved lists</button><div id="lc-out"></div>'
       : '<p class="text-xs" style="color:var(--mut)">Register the courses you teach in your teaching profile first.</p>') + '</div>';
 }
@@ -1700,19 +1729,25 @@ if (typeof base === 'function') LECTURER_VIEWS.records = function () {
 };
 function paint() {
   var out = document.getElementById('lc-out'); if (!out || !LAST) return;
-  var cut = curCut(), s = split(cut), rows = VIEW === 'ok' ? s.ok : s.no, total = s.ok.length + s.no.length;
+  var cut = curCut(), s = split(cut), total = s.ok.length + s.no.length;
+  var rows = VIEW === 'ok' ? s.ok : VIEW === 'no' ? s.no : s.ok.concat(s.no);
   var tab = function (k, label, n) { return '<button class="' + (VIEW === k ? 'btn' : 'btn2') + ' flex-1" style="padding:8px 4px;font-size:12px" onclick="lcView(\'' + k + '\')">' + label + ' (' + n + ')</button>'; };
-  out.innerHTML = '<div class="text-sm"><b>' + s.ok.length + '</b> of ' + total + ' students eligible at ' + cut + '% &middot; ' + LAST.held + ' classes held</div>' +
+  var tile = function (n, label, col) { return '<div class="card p-3 text-center" style="flex:1"><div style="font-size:1.6rem;font-weight:800;color:' + col + '">' + n + '</div><div class="text-[11px]" style="color:var(--mut)">' + label + '</div></div>'; };
+  out.innerHTML = '<div class="flex gap-2">' + tile(s.ok.length, 'Eligible', '#16a34a') + tile(s.no.length, 'Below ' + cut + '%', '#d97706') + tile(LAST.held, 'Classes counted', 'var(--tx)') + '</div>' +
     (SAVED_CUT !== cut ? '<button class="btn2 w-full" onclick="lcRun(this)">Save this list at ' + cut + '%</button>' : '<div class="text-[11px]" style="color:#16a34a">Saved to your account at ' + cut + '%.</div>') +
-    '<div class="flex gap-2">' + tab('ok', 'Eligible', s.ok.length) + tab('no', 'Ineligible', s.no.length) + '</div>' +
-    (VIEW === 'ok' ? '<button class="btn w-full" onclick="lcExport()">Export approved list (PDF / Word / CSV)</button>' : '') +
-    '<div style="max-height:280px;overflow:auto"><table class="w-full text-left text-xs"><thead><tr style="color:var(--mut)"><th class="py-1 pr-2">Student</th><th class="pr-2">Attended</th><th>%</th></tr></thead><tbody>' +
+    '<div class="flex gap-2">' + tab('ok', 'Eligible', s.ok.length) + tab('no', 'Below', s.no.length) + tab('all', 'All', total) + '</div>' +
+    '<div class="space-y-2"><button class="btn w-full" onclick="lcExport(\'ok\')">Export eligible students</button>' +
+    '<button class="btn2 w-full" onclick="lcExport(\'no\')">Export students below ' + cut + '%</button>' +
+    '<button class="btn2 w-full" onclick="lcExport(\'all\')">Export combined master list</button></div>' +
+    '<div style="max-height:300px;overflow:auto"><table class="w-full text-left text-xs"><thead><tr style="color:var(--mut)"><th class="py-1 pr-2">Student</th><th class="pr-2">Attended</th><th>%</th></tr></thead><tbody>' +
     (rows.map(function (x) {
-      return '<tr style="border-top:1px solid var(--bd)"><td class="py-1 pr-2">' + E(x.name || '-') + '<div class="font-mono" style="color:var(--mut)">' + E(x.matric || '') + '</div></td><td class="pr-2">' + x.attended + '/' + x.held + '</td><td>' + pctOf(x).toFixed(1) + '%</td></tr>';
+      var mx = mixText(x);
+      return '<tr style="border-top:1px solid var(--bd)"><td class="py-1 pr-2">' + E(x.name || '-') + '<div class="font-mono" style="color:var(--mut)">' + E(x.matric || '') + '</div>' + (mx ? '<div style="color:var(--mut)">' + E(mx) + '</div>' : '') + '</td><td class="pr-2">' + x.attended + '/' + x.held + '</td><td>' + pctOf(x).toFixed(1) + '%' + (VIEW === 'all' ? '<div style="color:' + (isOk(x, cut) ? '#16a34a' : '#d97706') + '">' + (isOk(x, cut) ? 'Eligible' : 'Below') + '</div>' : '') + '</td></tr>';
     }).join('') || '<tr><td colspan="3" class="py-3" style="color:var(--mut)">Nobody in this group.</td></tr>') + '</tbody></table></div>';
 }
 W.lcCut = function (v) { var b = document.getElementById('lc-cutv'); if (b) b.textContent = v + '%'; if (LAST) paint(); };
-W.lcView = function (k) { VIEW = k === 'no' ? 'no' : 'ok'; paint(); };
+W.lcView = function (k) { VIEW = k === 'no' ? 'no' : k === 'all' ? 'all' : 'ok'; paint(); };
+function setSlider(v) { var sl = document.getElementById('lc-cut'); if (!sl) return; sl.max = String(Math.max(MAXC, v)); sl.value = v; }   // an old saved list may be above 70
 W.lcRun = async function (btn) {
   var course = (document.getElementById('lc-course') || {}).value, cut = curCut(), out = document.getElementById('lc-out');
   if (!course) return toast('Choose a course', 'error');
@@ -1721,8 +1756,8 @@ W.lcRun = async function (btn) {
   if (btn) btn.disabled = false;
   if (r.error) { out.innerHTML = ''; return toast(r.error.message, 'error'); }
   LAST = r.data; SAVED_CUT = LAST.cutoff; VIEW = 'ok';
-  if (!LAST.held) { LAST = null; out.innerHTML = '<div class="text-xs" style="color:var(--mut)">No saved classes for this course yet.</div>'; return; }
-  var sl = document.getElementById('lc-cut'); if (sl) sl.value = LAST.cutoff; W.lcCut(LAST.cutoff); paint();
+  if (!LAST.held) { LAST = null; out.innerHTML = '<div class="text-xs" style="color:var(--mut)">No qualifying classes for this course yet (cancelled, test and under-size classes are not counted).</div>'; return; }
+  setSlider(LAST.cutoff); W.lcCut(LAST.cutoff); paint();
 };
 W.lcSaved = async function (btn) {
   var out = document.getElementById('lc-out'); if (!out) return;
@@ -1740,23 +1775,44 @@ W.lcOpen = async function (id) {
   var r = await sb.from('exam_clearance_reports').select('id,course,cutoff,held,rows,created_at').eq('id', id).maybeSingle();
   if (r.error || !r.data) { if (out) out.innerHTML = ''; return toast('Could not open that list', 'error'); }
   LAST = r.data; SAVED_CUT = LAST.cutoff; VIEW = 'ok';
-  var sl = document.getElementById('lc-cut'); if (sl) sl.value = LAST.cutoff; W.lcCut(LAST.cutoff);
+  setSlider(LAST.cutoff); W.lcCut(LAST.cutoff);
   var cs = document.getElementById('lc-course'); if (cs) { for (var i = 0; i < cs.options.length; i++) if (cs.options[i].text.replace(/\s+/g, '').toUpperCase() === LAST.course) cs.selectedIndex = i; }
   paint();
 };
-W.lcExport = function () {
+/* which = 'ok' (eligible) | 'no' (below the requirement) | 'all' (combined master list with a status column) */
+W.lcExport = function (which) {
   var D = W.__asDocs; if (!LAST || !D || !D.choose) return toast('Nothing to export', 'error');
-  var cut = curCut(), s = split(cut), rows = s.ok, dp = dept() || 'Department not set', total = s.ok.length + s.no.length;
-  var sub = dp + '  |  ' + LAST.held + ' classes held  |  Cutoff ' + cut + '%  |  ' + rows.length + ' of ' + total + ' approved  |  ' + D.stamp();
-  var m = { title: 'Exam clearance - ' + LAST.course, sub: sub, cols: ['No', 'Matric', 'Full name', 'Attended', 'Final %'], w: [0.6, 2.4, 3.2, 1.2, 1],
-    rows: rows.map(function (x, i) { return [i + 1, x.matric || '', x.name || '', x.attended + '/' + x.held, pctOf(x).toFixed(1) + '%']; }) };
+  which = which === 'no' || which === 'all' ? which : 'ok';
+  var cut = curCut(), s = split(cut), total = s.ok.length + s.no.length, dp = dept() || 'Department not set';
+  var rows = which === 'ok' ? s.ok : which === 'no' ? s.no : s.ok.concat(s.no).sort(function (a, b) { return String(a.matric || '').localeCompare(String(b.matric || '')); });
+  var name = which === 'ok' ? 'Eligible students' : which === 'no' ? 'Students below ' + cut + '%' : 'Combined master list';
+  var tag = which === 'ok' ? 'eligible' : which === 'no' ? 'below' : 'master';
+  var mix = rows.some(hasMix), st = function (x) { return isOk(x, cut) ? 'Eligible' : 'Below ' + cut + '%'; };
+  var sub = dp + '  |  ' + LAST.held + ' qualifying classes  |  Requirement ' + cut + '%  |  ' + rows.length + ' listed (' + s.ok.length + ' eligible, ' + s.no.length + ' below, ' + total + ' total)  |  ' + D.stamp();
+  var cols = ['No', 'Matric', 'Full name', 'Attended', 'Final %'], w = [0.6, 2.2, 3, 1.1, 1];
+  if (which === 'all') { cols.push('Status'); w.push(1.4); }
+  if (mix) { cols.push('Verification'); w.push(2.4); }
+  var m = { title: name + ' - ' + LAST.course, sub: sub, cols: cols, w: w,
+    rows: rows.map(function (x, i) {
+      var r = [i + 1, x.matric || '', x.name || '', x.attended + '/' + x.held, pctOf(x).toFixed(1) + '%'];
+      if (which === 'all') r.push(st(x)); if (mix) r.push(mixText(x)); return r;
+    }) };
   var csv = function () {
-    var head = ['# Course: ' + LAST.course, '# Department: ' + dp, '# Total sessions held: ' + LAST.held, '# Eligibility cutoff: ' + cut + '%', '# Approved students: ' + rows.length + ' of ' + total, '# ' + D.stamp()].map(function (l) { return csvCell(l); });
-    var lines = head.concat(['No,Matric,Full name,Total attendance count,Final percentage'], rows.map(function (x, i) { return [i + 1, x.matric, x.name, x.attended, pctOf(x).toFixed(1)].map(csvCell).join(','); }));
-    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv' })); a.download = D.slug(LAST.course) + '-approved-' + cut + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+    var head = ['# List: ' + name, '# Course: ' + LAST.course, '# Department: ' + dp, '# Qualifying classes held: ' + LAST.held, '# Attendance requirement: ' + cut + '%',
+      '# Eligible: ' + s.ok.length + '  Below: ' + s.no.length + '  Total: ' + total, '# Cancelled, test and under-size classes are not counted', '# ' + D.stamp()].map(function (l) { return csvCell(l); });
+    var hdr = ['No', 'Matric', 'Full name', 'Classes attended', 'Qualifying classes', 'Final percentage'];
+    if (which === 'all') hdr.push('Status');
+    if (mix) hdr = hdr.concat(['Bluetooth verified', 'GPS in range', 'GPS outside range', 'Location unconfirmed or off', 'Lecturer corrected']);
+    var lines = head.concat([hdr.join(',')], rows.map(function (x, i) {
+      var r = [i + 1, x.matric, x.name, x.attended, x.held, pctOf(x).toFixed(1)];
+      if (which === 'all') r.push(st(x)); if (mix) r = r.concat([x.ble || 0, x.gps_in || 0, x.gps_out || 0, x.unconfirmed || 0, x.manual || 0]);
+      return r.map(csvCell).join(',');
+    }));
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv' })); a.download = D.slug(LAST.course) + '-' + tag + '-' + cut + '.csv'; document.body.appendChild(a); a.click(); a.remove();
   };
-  D.choose(m, csv, D.slug(LAST.course) + '-approved-' + cut);
+  D.choose(m, csv, D.slug(LAST.course) + '-' + tag + '-' + cut);
 };
+W.__asClearance = { split: split, isOk: isOk, pctOf: pctOf, mixText: mixText, curCut: curCut };
 })();
 /* Academic Summit - lec-delete.js v1
    1) Lecturers can delete a class (open roster or any class in Records) only while the owner's switch is ON.
@@ -1769,13 +1825,15 @@ var W = window, ON = null, ONat = 0;
 if (typeof document === 'undefined') return;
 function toast(m, t) { try { showToast(m, t); } catch (e) {} }
 function isLec() { try { return U && U.role === 'lecturer'; } catch (e) { return false; } }
+var MISSING = /Could not find the function|does not exist|schema cache|best candidate/i;
+function setupMsg(e) { return e && MISSING.test(e.message || '') ? 'Deleting is not set up on the server yet. Run sql/23_lecturer_delete_wipe.sql in Supabase, then try again.' : (e && e.message) || 'Something went wrong'; }
 function delOn(force) {
   if (!force && ON !== null && Date.now() - ONat < 30000) return Promise.resolve(ON);
   return Promise.resolve(sb.rpc('lecturer_delete_on')).then(function (r) { if (r && !r.error && typeof r.data === 'boolean') { ON = r.data; ONat = Date.now(); } return ON === true; }, function () { return ON === true; });
 }
 async function doDelete(sid) {
   var r = await sb.rpc('delete_my_session', { p_id: sid });
-  if (r.error) { toast(r.error.message, 'error'); return false; }
+  if (r.error) { toast(setupMsg(r.error), 'error'); return false; }
   toast('Class deleted (' + (r.data || 0) + ' records removed)'); return true;
 }
 
@@ -1817,14 +1875,14 @@ function paintAdmin() {
         '<button class="btn2 w-full" style="color:#e11d48" id="wp-wipe">Clear all attendance records</button>';
       var anchor = document.getElementById('as-instdiag-box') || document.getElementById('as-team-box');
       if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(box, anchor); else if (main.firstElementChild) main.firstElementChild.appendChild(box); else return;
-      document.getElementById('wp-tog').onclick = function () { sb.rpc('admin_set_lecturer_delete', { p_on: !on }).then(function (x) { if (x.error) return toast(x.error.message, 'error'); ON = x.data; ONat = Date.now(); toast('Lecturer deleting is now ' + (x.data ? 'ON' : 'OFF')); box.remove(); paintAdmin(); }); };
+      document.getElementById('wp-tog').onclick = function () { sb.rpc('admin_set_lecturer_delete', { p_on: !on }).then(function (x) { if (x.error) return toast(setupMsg(x.error), 'error'); ON = x.data; ONat = Date.now(); toast('Lecturer deleting is now ' + (x.data ? 'ON' : 'OFF')); box.remove(); paintAdmin(); }); };
       document.getElementById('wp-wipe').onclick = async function () {
-        var p = await sb.rpc('admin_wipe_preview'); if (p.error) return toast(p.error.message, 'error');
+        var p = await sb.rpc('admin_wipe_preview'); if (p.error) return toast(setupMsg(p.error), 'error');
         var c = p.data;
         if (!confirm('This will permanently delete:\n' + c.attendance + ' attendance marks\n' + c.sessions + ' classes\n' + c.qr_sessions + ' QR classes\n' + c.clearance_reports + ' clearance reports\n\nContinue?')) return;
         var phrase = prompt('Type exactly: WIPE ALL ATTENDANCE'); if (phrase === null) return;
         var w = await sb.rpc('admin_wipe_attendance', { p_phrase: phrase.trim() });
-        if (w.error) return toast(w.error.message, 'error');
+        if (w.error) return toast(setupMsg(w.error), 'error');
         toast('All attendance records cleared'); try { localStorage.removeItem('as_live_' + uid); } catch (e) {}
       };
     });

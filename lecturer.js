@@ -11,17 +11,21 @@
     'University of Nigeria, Nsukka', 'University of Benin', 'University of Ilorin', 'Federal University of Technology, Minna'];
   var val = function (id) { return (($(id) || {}).value || '').trim(); };
   var rosterFilter = 'all';
-  function rangeLabel(r) { return r.in_range === true ? 'Inside' : r.in_range === false ? 'Outside' : 'Unknown'; }
+  function rangeLabel(r) { return typeof W.asGeo === 'function' ? W.asGeo(r) : (r.in_range === true ? 'Inside' : r.in_range === false ? 'Outside' : 'Unknown'); }
   function filteredRoster() {
     var rows = rosterSort(rosterRows || []);
-    if (rosterFilter === 'inside') return rows.filter(function (r) { return r.in_range === true; });
-    if (rosterFilter === 'outside') return rows.filter(function (r) { return r.in_range === false; });
-    if (rosterFilter === 'unknown') return rows.filter(function (r) { return r.in_range == null; });
+    var gs = function (r) { return r.geo_status || (r.method === 'ble' ? 'not_used' : r.in_range === true ? 'inside' : r.in_range === false ? 'outside' : 'unconfirmed'); };
+    var isBle = function (r) { return r.method === 'ble'; };
+    if (rosterFilter === 'inside') return rows.filter(function (r) { return !isBle(r) && gs(r) === 'inside'; });
+    if (rosterFilter === 'outside') return rows.filter(function (r) { return !isBle(r) && gs(r) === 'outside'; });
+    if (rosterFilter === 'unknown') return rows.filter(function (r) { return !isBle(r) && gs(r) === 'unconfirmed'; });
+    if (rosterFilter === 'disabled') return rows.filter(function (r) { return !isBle(r) && gs(r) === 'disabled'; });
+    if (rosterFilter === 'ble') return rows.filter(isBle);
     return rows;
   }
   W.asRosterFiltered = filteredRoster;
   W.setRosterFilter = function (v) {
-    rosterFilter = ['all', 'inside', 'outside', 'unknown'].indexOf(v) > -1 ? v : 'all';
+    rosterFilter = ['all', 'inside', 'outside', 'unknown', 'disabled', 'ble'].indexOf(v) > -1 ? v : 'all';
     W.paintRoster();
   };
 
@@ -199,8 +203,10 @@
       '<option value="all"' + (rosterFilter === 'all' ? ' selected' : '') + '>All successful marks</option>' +
       '<option value="inside"' + (rosterFilter === 'inside' ? ' selected' : '') + '>Inside the lecturer range</option>' +
       '<option value="outside"' + (rosterFilter === 'outside' ? ' selected' : '') + '>Outside the lecturer range</option>' +
-      '<option value="unknown"' + (rosterFilter === 'unknown' ? ' selected' : '') + '>Location unavailable / unverified</option>' +
-      '</select><p class="text-xs" style="color:var(--mut)">Unknown includes marks without a recorded range result, including older marks. Failed attempts are not in the attendance roster and cannot be attributed to this session by the current schema.</p></div><div class="overflow-x-auto">');
+      '<option value="unknown"' + (rosterFilter === 'unknown' ? ' selected' : '') + '>Location unconfirmed</option>' +
+      '<option value="disabled"' + (rosterFilter === 'disabled' ? ' selected' : '') + '>Location turned off</option>' +
+      '<option value="ble"' + (rosterFilter === 'ble' ? ' selected' : '') + '>Verified by Bluetooth</option>' +
+      '</select><p class="text-xs" style="color:var(--mut)">Bluetooth marks are proximity evidence and are never counted as GPS range. Students who did not try, or whose attempt failed, are listed in the Session accounting card below.</p></div><div class="overflow-x-auto">');
     return rosterHtml + '<div class="card p-4 mt-4 space-y-2" style="border:1px solid rgba(225,29,72,.4)"><div class="font-extrabold text-xs" style="color:#e11d48">Danger zone</div>' +
       '<p class="text-[11px] text-slate-500">Deletes the open roster and every attendance record inside it. Export the CSV first if you need it.</p><button class="btn2 w-full" style="color:#e11d48" onclick="deleteRoster()">Delete this roster</button></div>';
   };

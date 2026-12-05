@@ -283,21 +283,76 @@ function loadPdfLib() {
     s.onerror=function(){reject(new Error('PDF reader could not load.'));}; document.head.appendChild(s);
   });
 }
+var MAX_PAGES = 200, TEXT_CAP = 250000, THIN_WORDS = 15;
+/* Reads a PDF with StudyEngine's page reconstruction (lines, headings, table cells, running headers removed) when it is loaded, and falls back
+   to plain joining only if it is not. Resolved at call time because studyengine.js loads after this file. Also reports how good the text is,
+   so the student can see it BEFORE it feeds practice questions. */
 async function extractPdf(blob) {
-  var lib=await loadPdfLib(), doc=await lib.getDocument({data:await blob.arrayBuffer()}).promise, pages=[], n=Math.min(doc.numPages,200);
-  for(var i=1;i<=n;i++){var tc=await (await doc.getPage(i)).getTextContent();pages.push(tc.items.map(function(x){return x.str;}).join(' ').replace(/\s+/g,' ').trim());}
-  return { text:pages.join('\n\n'), pages:doc.numPages };
+  var lib=await loadPdfLib(), doc=await lib.getDocument({data:await blob.arrayBuffer()}).promise, SE=W.StudyEngine,
+      smart=!!(SE && typeof SE.pageToText==='function'), n=Math.min(doc.numPages,MAX_PAGES), pages=[], perPage=[], thin=[];
+  for(var i=1;i<=n;i++){
+    var pg=await doc.getPage(i), vp=pg.getViewport ? pg.getViewport({scale:1}) : {height:0}, tc=await pg.getTextContent(), t;
+    if(smart){ try { t=SE.pageToText(tc.items, vp.height); } catch(e) { t=null; } }
+    if(t==null) t=tc.items.map(function(x){return x.str;}).join(' ').replace(/[ \t]+/g,' ').trim();
+    pages.push(t); var w=words(t); perPage.push(w); if(w<THIN_WORDS) thin.push(i);
+  }
+  var text = (smart && typeof SE.joinPages==='function') ? SE.joinPages(pages) : pages.join('\n\n');
+  var total=words(text);
+  return { text:text, pages:doc.numPages, processed:n, capped:doc.numPages>n, perPage:perPage, thinPages:thin, words:total, structured:smart,
+           scanned: n>0 && thin.length >= Math.ceil(n*0.6) };
 }
 function materialStoreKey() {
   var id=uidValue() || 'me';
   return 'as_mat_'+id;
 }
+/* Returns { ok, duplicate, truncated, lostWords, words, error }. Never throws. The material is stored whole up to TEXT_CAP characters;
+   if more arrives, the student is TOLD how much was left out (the old code cut it off silently). The same PDF added twice is not appended twice. */
 function saveExtractedText(code, text) {
   var key=materialStoreKey(), m={};
   try { m=JSON.parse(localStorage.getItem(key)) || {}; } catch(e) {}
-  var old=m[code], all=(old && old.text ? old.text+'\n\n' : '')+text;
-  m[code]={text:all.slice(0,250000),words:words(all),added:localDate()};
-  localStorage.setItem(key,JSON.stringify(m));
+  var old=m[code], oldText=(old && old.text) ? old.text : '', probe=String(text).replace(/\s+/g,' ').trim().slice(0,300);
+  if(probe.length>=60 && oldText.replace(/\s+/g,' ').indexOf(probe)>=0) return { ok:true, duplicate:true, truncated:false, lostWords:0, words:words(oldText) };
+  var all=(oldText ? oldText+'\n\n' : '')+text, kept=all.slice(0,TEXT_CAP), truncated=all.length>TEXT_CAP, lost=truncated ? words(all.slice(TEXT_CAP)) : 0;
+  m[code]={text:kept,words:words(kept),added:localDate()};
+  try { localStorage.setItem(key,JSON.stringify(m)); }
+  catch(e) { return { ok:false, error:'storage', truncated:false, lostWords:0, words:0 }; }
+  return { ok:true, duplicate:false, truncated:truncated, lostWords:lost, words:m[code].words };
+}
+/* Shows the extracted text summary and asks the student to confirm. Resolves true to use it, false to keep only the PDF. */
+function previewExtract(name, parsed) {
+  return new Promise(function(resolve){
+    if(typeof document==='undefined' || !document.body || !document.createElement) return resolve(true);
+    var old=document.getElementById('as3-pdf-preview'); if(old) old.remove();
+    var el=document.createElement('div'); el.id='as3-pdf-preview';
+    el.style.cssText='position:fixed;inset:0;z-index:9500;background:rgba(2,18,12,.72);display:grid;place-items:center;padding:16px';
+    var sample=esc(String(parsed.text).replace(/\n{3,}/g,'\n\n').slice(0,700));
+    var notes=[];
+    if(!parsed.structured) notes.push('Layout analysis was not available, so line breaks and headings may be missing.');
+    if(parsed.capped) notes.push('Only the first '+parsed.processed+' of '+parsed.pages+' pages were read.');
+    if(parsed.thinPages.length) notes.push(parsed.thinPages.length+' page'+(parsed.thinPages.length>1?'s have':' has')+' little or no selectable text'+(parsed.thinPages.length<=12 ? ' (page '+parsed.thinPages.join(', ')+')' : '')+'. Pictures of text are not read.');
+    el.innerHTML='<div style="background:var(--card,#fff);color:var(--tx,#0e1217);border:1px solid var(--bd,#cdd4db);border-radius:18px;max-width:460px;width:100%;max-height:88vh;overflow:auto;padding:18px">'+
+      '<div style="font-weight:800;font-size:1.05rem">Check the notes we found</div>'+
+      '<div style="font-size:.78rem;color:var(--mut,#56616b);margin:4px 0 10px">'+esc(name)+'</div>'+
+      '<div style="display:flex;gap:8px;margin-bottom:10px"><div style="flex:1;text-align:center;padding:8px;border-radius:12px;background:var(--sub,#e6ebef)"><b style="font-size:1.2rem">'+parsed.pages+'</b><div style="font-size:.7rem">pages</div></div>'+
+      '<div style="flex:1;text-align:center;padding:8px;border-radius:12px;background:var(--sub,#e6ebef)"><b style="font-size:1.2rem">'+(parsed.processed-parsed.thinPages.length)+'</b><div style="font-size:.7rem">pages with text</div></div>'+
+      '<div style="flex:1;text-align:center;padding:8px;border-radius:12px;background:var(--sub,#e6ebef)"><b style="font-size:1.2rem">'+parsed.words+'</b><div style="font-size:.7rem">words</div></div></div>'+
+      (notes.length?'<div style="font-size:.78rem;line-height:1.5;margin-bottom:10px;color:#b45309">'+notes.map(esc).join('<br>')+'</div>':'')+
+      '<div style="font-size:.72rem;color:var(--mut,#56616b);margin-bottom:4px">Start of the text</div>'+
+      '<pre style="white-space:pre-wrap;font:inherit;font-size:.78rem;line-height:1.5;padding:10px;border-radius:12px;background:var(--sub,#e6ebef);max-height:200px;overflow:auto;margin:0 0 12px">'+sample+'</pre>'+
+      '<div style="font-size:.74rem;color:var(--mut,#56616b);margin-bottom:12px">Practice questions are made from this text. If it looks scrambled or incomplete, keep only the PDF and paste clean notes instead.</div>'+
+      '<div style="display:flex;gap:8px"><button type="button" id="as3-pv-no" style="flex:1;min-height:46px;border-radius:14px;border:1px solid var(--bd,#cdd4db);background:var(--sub,#e6ebef);color:inherit;font-weight:800">Keep PDF only</button>'+
+      '<button type="button" id="as3-pv-yes" style="flex:1;min-height:46px;border-radius:14px;border:0;background:linear-gradient(135deg,#059669,#10b981);color:#fff;font-weight:800">Use for practice</button></div></div>';
+    document.body.appendChild(el);
+    var done=function(v){ el.remove(); resolve(v); };
+    el.querySelector('#as3-pv-yes').onclick=function(){ done(true); };
+    el.querySelector('#as3-pv-no').onclick=function(){ done(false); };
+  });
+}
+function reportSave(res, name) {
+  if(!res.ok) return toast('Your phone is out of space, so the notes were not saved. Free some space and add the PDF again.','error');
+  if(res.duplicate) return toast('These notes were already in this course, so nothing was added twice.','warning');
+  if(res.truncated) return toast('Saved, but this course now holds more than the limit. The last '+res.lostWords+' words were left out. Split the material across courses to keep all of it.','warning');
+  toast((name ? name+': ' : '')+'notes are ready for practice ('+res.words+' words).');
 }
 async function uploadPdf(input) {
   var file=input && input.files && input.files[0], code=currentCourseCode(), owner=uidValue();
@@ -311,15 +366,16 @@ async function uploadPdf(input) {
     var id=safeId(), row={id:id,owner:owner,course:code,courseKey:codeKey(code),name:file.name,size:file.size,type:'application/pdf',addedAt:new Date().toISOString(),blob:file,cloud:false};
     await pdfPut(row);
     toast('PDF saved on this device. Preparing searchable notes...');
-    var parsed=await extractPdf(file); row.pages=parsed.pages; row.wordCount=words(parsed.text); await pdfPut(row);
-    if(words(parsed.text)>=30) {
-      saveExtractedText(code,parsed.text);
-      var note=document.getElementById('sx-notes'); if(note) note.value='';
-      if(typeof W.sxMatSave==='function') {
-        // The extracted text is already saved into the canonical material store.
-        toast('PDF saved and its text is ready for practice.');
-      }
-    } else toast('PDF saved, but it contains little selectable text. It may be a scanned document.');
+    var parsed=await extractPdf(file); row.pages=parsed.pages; row.wordCount=parsed.words; await pdfPut(row);
+    if(parsed.words>=30 && !parsed.scanned) {
+      var use=await previewExtract(file.name, parsed);
+      if(use) {
+        reportSave(saveExtractedText(code,parsed.text), file.name);
+        var note=document.getElementById('sx-notes'); if(note) note.value='';
+      } else toast('PDF kept. No notes were added for practice.');
+    } else if(parsed.scanned) {
+      toast('PDF saved. Most of its '+parsed.pages+' pages are pictures of text, which this app cannot read yet, so no practice questions can be made from it. Paste the text or use a PDF with selectable text.','warning');
+    } else toast('PDF saved, but it has too little selectable text ('+parsed.words+' words) to practise from.','warning');
     var cloud=await cloudUpload(row);
     if(cloud.cloud) { await pdfPut(row); toast('PDF saved on this device and synced to your account.'); }
     else toast('PDF saved on this device. Cloud sync unavailable: '+(cloud.reason||'check storage setup')+'.','warning');
@@ -424,8 +480,8 @@ W.as3RestorePdf = async function(id) {
     await pdfPut(row);
     try {
       var parsed=await extractPdf(d.data);
-      row.pages=parsed.pages; row.wordCount=words(parsed.text);
-      if(row.wordCount>=30) saveExtractedText(row.course,parsed.text);
+      row.pages=parsed.pages; row.wordCount=parsed.words;
+      if(row.wordCount>=30 && !parsed.scanned) { var rr=saveExtractedText(row.course,parsed.text); if(rr.ok && (rr.truncated || !rr.ok)) reportSave(rr, row.name); }
       await pdfPut(row);
     } catch(parseError) {}
     toast('PDF restored to this device and its course material is ready.');
@@ -433,4 +489,5 @@ W.as3RestorePdf = async function(id) {
     return row;
   } catch(e){toast('Could not restore PDF: '+(e.message||e),'error');}
 };
+  W.__as3Test = { extractPdf: extractPdf, saveExtractedText: saveExtractedText, previewExtract: previewExtract, materialStoreKey: materialStoreKey };
 })();
