@@ -1115,7 +1115,7 @@ function normSession(data){
     }
   }
   const now=Date.now();
-  if(!isFinite(end)||end-now<5000||end-now>600000)end=now+90000;   // it is a 90-second code: never show a dead one
+  if(!isFinite(end)||end-now<5000||end-now>600000)end=now+60000;   // it is a 60-second code: never show a dead one
   return{id,code:code!=null?String(code):null,end,keys:Object.keys(row)};
 }
 async function sessionFromTable(s,sid){
@@ -1149,7 +1149,7 @@ async function startAttendanceSession(){
     console.error('startAttendanceSession',e);showToast('Could not start the class: '+(e&&e.message||e),'error');
   }finally{
     window._genBusy=false;
-    const b2=genBtn();if(b2){b2.disabled=false;b2.textContent=label||'Generate 90-Second Code';}
+    const b2=genBtn();if(b2){b2.disabled=false;b2.textContent=label||'Generate 60-Second Code';}
   }
 }
 async function reissueCode(){
@@ -1216,13 +1216,13 @@ home(){
   const slotCourse=slot?(L.courses||[]).find(c=>c.code===slot.code):null;
   let h='<div class="space-y-5">';
   if(!L.setupDone&&!window._lecSkip)h+='<div class="card p-5 space-y-2"><div class="font-extrabold text-sm">Set up your teaching profile</div><p class="text-xs text-slate-500">Add your courses and weekly slots once - the console then fills course & level for you at class time.</p><div class="flex gap-2"><button class="btn flex-1" onclick="lecSetup()">Set up (2 min)</button><button class="btn2" onclick="skipLec()">Skip for now</button></div></div>';
-  h+='<div><h1 class="text-2xl font-extrabold">Lecturer Attendance Console</h1><p class="text-xs text-slate-500">Server-verified 90-second OTP engine</p></div>';
+  h+='<div><h1 class="text-2xl font-extrabold">Lecturer Attendance Console</h1><p class="text-xs text-slate-500">Server-verified 60-second code</p></div>';
   h+='<div class="card p-6 space-y-4"><div class="grid sm:grid-cols-2 gap-3">';
   h+='<div><label class="lbl block mb-1">Course</label>'+((L.courses&&L.courses.length)?'<select id="lec-course" class="inp uppercase font-mono font-bold">'+L.courses.map(c=>'<option'+(slot&&slot.code===c.code?' selected':'')+'>'+esc(c.code)+'</option>').join('')+'</select>':'<input id="lec-course" class="inp uppercase font-mono font-bold" value="'+(slot?esc(slot.code):'POS 204')+'">')+'</div>';
   h+='<div><label class="lbl block mb-1">Level</label><input id="lec-level" class="inp" value="'+esc(slotCourse?slotCourse.level:'')+'" placeholder="e.g. 200"></div>';
   h+='<div class="sm:col-span-2"><label class="lbl block mb-1">Topic</label><input id="lec-topic" class="inp" placeholder="Class Session"></div></div>';
   h+='<div class="text-center p-6 bg-slate-50 dark:bg-slate-900 rounded-2xl space-y-3"><div class="lbl">Broadcast 5-Digit OTP</div><div id="otp-display" class="text-6xl font-extrabold tracking-widest font-mono max-w-full overflow-hidden text-emerald-600 dark:text-emerald-400">-----</div><div id="timer-display" class="text-xs font-bold text-slate-400">Tap below to broadcast</div></div>';
-  h+='<button class="btn w-full py-3 text-base" onclick="startAttendanceSession()">Generate 90-Second Code</button>';
+  h+='<button class="btn w-full py-3 text-base" onclick="startAttendanceSession()">Generate 60-Second Code</button>';
   h+='<div id="live-panel" class="hidden space-y-2"><button class="btn2 w-full" onclick="reissueCode()">Re-issue code (same class list)</button><div class="flex gap-2"><input id="man-matric" class="inp font-mono uppercase" placeholder="Matric to add manually"><button class="btn shrink-0" onclick="manualAdd()">Add</button></div></div>';
   h+='</div>';
   h+='<div class="card p-6 space-y-3"><div class="flex justify-between items-center"><div class="font-extrabold">Live Submissions</div><span id="sub-count" class="text-xs font-extrabold text-emerald-600 dark:text-emerald-400">0 Present</span></div><div class="h-3 rounded-full bg-slate-200 dark:bg-slate-800"><div id="sub-bar" class="h-full bg-emerald-500 w-0 transition-all"></div></div></div></div>';
@@ -1310,7 +1310,7 @@ const FAQ=[
 ['Who can use it?','Students of any institution, plus lecturers who are securely promoted by the admin for attendance sessions.'],
 ['How is my GPA calculated?','Each score becomes a grade point (A=5 to F=0). GPA = total (units × points) ÷ total units. CGPA spans all semesters.'],
 ['How do I import my results?','Academics → Import Results, then paste your portal page text. Courses, units and scores are detected automatically.'],
-['How does attendance work?','Your lecturer broadcasts a 5-digit code that expires in 90 seconds. Enter it on your dashboard to mark yourself present.'],
+['How does attendance work?','Your lecturer broadcasts a 5-digit code that expires in 60 seconds. Enter it on your dashboard to mark yourself present.'],
 ['Is my data safe?','Yes. Records live in your private account, your matric is saved only after you approve it, and you can export or erase everything anytime.'],
 ['How do lecturers get access?','Lecturers sign up normally and are promoted by the administrator. The lecturer link rejects student accounts.'],
 ['How do I back up my data?','Profile & Settings → Download Backup gives you a JSON copy of everything.']
@@ -1349,7 +1349,7 @@ function tourStep(){
   $('sheet').innerHTML='<div class="fixed inset-0 z-50 bg-black/60 flex items-end"><div class="bg-white dark:bg-slate-900 w-full rounded-t-3xl p-6 space-y-4"><div class="lbl text-violet-600 dark:text-violet-400">Quick tour '+(tourI+1)+'/'+TOUR.length+'</div><div class="font-extrabold text-lg">'+s[0]+'</div><p class="text-sm text-slate-500 dark:text-slate-400">'+s[1]+'</p><div class="flex gap-1">'+TOUR.map((_,i)=>'<span class="h-1.5 flex-1 rounded-full '+(i<=tourI?'bg-violet-600':'bg-slate-200 dark:bg-slate-700')+'"></span>').join('')+'</div><div class="flex gap-2"><button class="btn2 flex-1" onclick="closeSheet()">Skip</button><button class="btn flex-1" onclick="tourI++;tourStep()">'+(tourI===TOUR.length-1?'Finish':'Next')+'</button></div></div></div>';
 }
 const LT=[
-['Broadcast the code','When class starts, tap Generate. A 5-digit code appears and lives for 90 seconds - call it out or project it.'],
+['Broadcast the code','When class starts, tap Generate. A 5-digit code appears and lives for 60 seconds - call it out or project it.'],
 ['Watch them land','The Live Submissions bar fills in real time as students mark present. No paper, no calling names.'],
 ['Missed the window?','Re-issue sends a fresh code to the SAME class list, so latecomers join without creating duplicates.'],
 ['Roster & export','The Roster tab lists matric numbers, numbered and in order. Export the CSV for your records.']
@@ -3209,7 +3209,7 @@ start=function(){_start63();setTimeout(function(){homeExtras();acadExtras();},25
 <script src="streak.js?v=2708"></script>
 <script src="extras.js?v=2708"></script>
 <script src="reps.js?v=2708"></script>
-<script src="lecturer.js?v=2710"></script>
+<script src="lecturer.js?v=2712"></script>
 <script src="auth.js?v=2708"></script>
 <script src="fixes.js?v=2708"></script>
 <script src="zuma-art.js?v=2708"></script>
@@ -3242,7 +3242,7 @@ start=function(){_start63();setTimeout(function(){homeExtras();acadExtras();},25
     <script src="native-location.js?v=2711"></script>
 <script src="attend-qr.js?v=2711"></script>
 <script src="attend-guard.js?v=2708"></script>
-<script src="attendance-upgrade.js?v=2711"></script>
+<script src="attendance-upgrade.js?v=2712"></script>
 <script src="ble.js?v=6"></script>
 <script src="welcome.js?v=2708"></script>
 <script src="installfix.js?v=2708"></script>
@@ -3268,7 +3268,7 @@ start=function(){_start63();setTimeout(function(){homeExtras();acadExtras();},25
 <script src="studyengine.js?v=11.1"></script>
 <script src="lecconsole.js?v=2"></script>
 <script src="attempt-log.js?v=1"></script>
-<script src="lecturer-ui.js?v=2"></script>
+<script src="lecturer-ui.js?v=3"></script>
 <script src="ai.js?v=2"></script>
 <script src="profilehub.js?v=1"></script><script src="studydesk.js?v=1"></script>
 <script src="demotefix.js?v=1"></script>

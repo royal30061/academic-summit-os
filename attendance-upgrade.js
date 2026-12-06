@@ -1,13 +1,13 @@
 /* Shared labels so every roster, record and export names the verification method and the location evidence the same way. */
 (function () {
   var W = window; if (W.asGeo) return;
-  W.asVia = function (r) { var m = r && r.method; return m === 'ble' ? 'BLE' : m === 'qr' ? 'QR' : m === 'manual' ? 'Manual' : 'Code'; };
+  W.asVia = function (r) { var m = r && r.method, v = m === 'ble' ? 'BLE' : m === 'qr' ? 'QR' : m === 'manual' ? 'Manual' : 'Code'; return r && r.is_carryover ? v + ' (carryover)' : v; };
   W.asGeo = function (r) {
     if (!r) return 'Unknown';
     var g = r.geo_status;
     if (g === 'inside') return 'Inside'; if (g === 'outside') return 'Outside'; if (g === 'disabled') return 'Location off'; if (g === 'unconfirmed') return 'Unconfirmed';
-    if (g === 'not_used') return r.method === 'ble' ? 'Bluetooth' : 'Not used';
-    return r.method === 'ble' ? 'Bluetooth' : (r.in_range === true ? 'Inside' : r.in_range === false ? 'Outside' : 'Unknown');   // rows from before sql/24
+    if (g === 'not_used') return r.method === 'ble' ? 'Inside' : 'Not used';
+    return r.method === 'ble' ? 'Inside' : (r.in_range === true ? 'Inside' : r.in_range === false ? 'Outside' : 'Unknown');   // rows from before sql/24
   };
 })();
 (function(){if(window.__asUpgrade)return;window.__asUpgrade='20';try{console.log('Academic Summit attendance upgrade v20 loaded')}catch(e){}
@@ -729,7 +729,18 @@ function on(id, fn) { var b = document.getElementById(id); if (b) b.onclick = fn
 
 /* ---- server: share course codes, read classmates' courses (counts only) ---- */
 var synced = '', coh = { at: 0, key: '', rows: [] };
+var syncedCarry = '';
+function syncCarry() {   // the Carryover Register comes from the results the student uploaded; the server lets those courses be attended at a lower level
+  try {
+    var cs = (U.carry || []).map(function (c) { return norm(c.code); }).filter(Boolean).sort(), key = cs.join(',');
+    if (key === syncedCarry) return;
+    if (U.role === 'lecturer') return;
+    Promise.resolve(sb.rpc('sync_my_carryovers', { p_codes: cs })).then(function (r) { if (r && !r.error) syncedCarry = key; }, function () {});
+  } catch (e) {}
+}
+setTimeout(syncCarry, 4000); setInterval(syncCarry, 30000);   // cheap: it only calls the server when the list changed
 function syncReg() {
+  syncCarry();
   var cs = regCourses().map(norm).sort(), key = cs.join(',');
   if (!cs.length || key === synced) return;
   Promise.resolve(sb.rpc('sync_my_registration', { p_courses: cs })).then(function (r) { if (r && !r.error) synced = key; }, function () {});
@@ -1696,8 +1707,8 @@ function isOk(x, cut) { return x.held > 0 && 100 * x.attended >= cut * x.held; }
 function hasMix(x) { return x && (x.ble != null || x.gps_in != null); }
 function mixText(x) {
   if (!hasMix(x)) return '';
-  var p = [];
-  if (x.ble) p.push('BLE ' + x.ble); if (x.gps_in) p.push('GPS ' + x.gps_in); if (x.gps_out) p.push('outside ' + x.gps_out);
+  var p = [], inr = (x.ble || 0) + (x.gps_in || 0);
+  if (inr) p.push('within range ' + inr + ' (Bluetooth ' + (x.ble || 0) + ', GPS ' + (x.gps_in || 0) + ')'); if (x.gps_out) p.push('outside ' + x.gps_out);
   if (x.unconfirmed) p.push('unconfirmed ' + x.unconfirmed); if (x.manual) p.push('manual ' + x.manual);
   return p.join(' \u00b7 ');
 }

@@ -91,7 +91,7 @@ if (typeof LECTURER_VIEWS !== 'undefined') LECTURER_VIEWS.tt = timetableHtml;
 /* =====================================================================================
    2. ATTENDANCE HOME: live summary
    ===================================================================================== */
-var CAT = { ble_verified: 'Verified by Bluetooth', gps_in_range: 'GPS in range', gps_outside: 'GPS outside range', location_unconfirmed: 'Location unconfirmed',
+var CAT = { ble_verified: 'Within range (Bluetooth)', gps_in_range: 'Within range (GPS)', gps_outside: 'Outside range', location_unconfirmed: 'Location unconfirmed',
   location_disabled: 'Location turned off', lecturer_correction: 'Lecturer correction', attempt_failed: 'Tried, did not succeed', no_attempt: 'No attempt' };
 var PRESENT = { ble_verified: 1, gps_in_range: 1, gps_outside: 1, location_unconfirmed: 1, location_disabled: 1, lecturer_correction: 1 };
 function liveSession() {
@@ -122,7 +122,7 @@ function panelHtml(s, b) {
   var seg = [['#06b6d4', n(c, 'ble_verified'), 'Bluetooth'], ['#10b981', n(c, 'gps_in_range'), 'GPS in range'], ['#f59e0b', n(c, 'gps_outside'), 'GPS outside'], ['#94a3b8', unc, 'Location unconfirmed'], ['#8b5cf6', n(c, 'lecturer_correction'), 'Corrected']];
   var stat = function (num, label, sub) { return '<div class="lu-stat"><div class="lu-n">' + num + '</div><div class="lu-l">' + label + (sub ? ' &middot; ' + sub : '') + '</div></div>'; };
   var feed = rows.filter(function (r) { return r.at; }).sort(function (a, z) { return String(z.at).localeCompare(String(a.at)); }).slice(0, 6);
-  return head + '<div class="lu-grid" style="margin-top:10px">' + stat(total, 'Verified') + stat(n(c, 'gps_in_range'), 'GPS in range') + stat(n(c, 'gps_outside'), 'GPS outside') + stat(unc, 'Location unconfirmed', n(c, 'location_disabled') ? n(c, 'location_disabled') + ' off' : '') + '</div>' + bt +
+  return head + '<div class="lu-grid" style="margin-top:10px">' + stat(total, 'Verified') + stat(n(c, 'gps_in_range') + n(c, 'ble_verified'), 'Within range') + stat(n(c, 'gps_outside'), 'Outside range') + stat(unc, 'Location unconfirmed', n(c, 'location_disabled') ? n(c, 'location_disabled') + ' off' : '') + '</div>' + bt +
     '<div style="margin-top:12px"><div class="lu-h" style="font-size:.85rem;margin-bottom:6px">How students were verified</div><div class="lu-bar">' +
     seg.map(function (x) { return total ? '<i style="width:' + (100 * x[1] / total) + '%;background:' + x[0] + '"></i>' : ''; }).join('') + '</div><div class="lu-key">' +
     seg.map(function (x) { return '<span><b style="background:' + x[0] + '"></b>' + x[2] + ' ' + x[1] + '</span>'; }).join('') + '</div></div>' +
@@ -167,7 +167,8 @@ function acctHtml(b) {
   var c = b.counts || {}, order = ['ble_verified', 'gps_in_range', 'gps_outside', 'location_unconfirmed', 'location_disabled', 'lecturer_correction', 'attempt_failed', 'no_attempt'];
   var present = 0; Object.keys(PRESENT).forEach(function (k) { present += n(c, k); });
   return '<div class="lu-h">Session accounting</div><p class="lu-s" style="margin:4px 0 8px">Everyone registered for this course, sorted by what actually happened. Students whose location was off or unconfirmed are <b>not</b> counted absent.</p>' +
-    order.map(function (k) { return '<div class="lu-row"><span>' + E(CAT[k]) + '</span><b>' + n(c, k) + '</b></div>'; }).join('') +
+    '<div class="lu-row"><span><b>Within range</b><div class="lu-s">Bluetooth ' + n(c, 'ble_verified') + ' &middot; GPS ' + n(c, 'gps_in_range') + '</div></span><b>' + (n(c, 'ble_verified') + n(c, 'gps_in_range')) + '</b></div>' +
+    ['gps_outside', 'location_unconfirmed', 'location_disabled', 'lecturer_correction', 'attempt_failed', 'no_attempt'].map(function (k) { return '<div class="lu-row"><span>' + E(CAT[k]) + '</span><b>' + n(c, k) + '</b></div>'; }).join('') +
     '<div class="lu-row"><span><b>Counted present</b></span><b>' + present + '</b></div>' +
     '<div style="display:grid;gap:8px;margin-top:10px"><button class="lu-btn p" onclick="luAcctExport()">Export full accounting</button>' +
     '<button class="lu-btn" onclick="luTest()">Mark as test class</button><button class="lu-btn d" onclick="luCancel()">Cancel this class</button>' +
@@ -186,16 +187,17 @@ function mountAcct() {
     ACCT = r.data; box.innerHTML = acctHtml(ACCT);
   }, function () {});
 }
+function OUT(r) { return (r.category === 'ble_verified' || r.category === 'gps_in_range') ? 'Within range' : (CAT[r.category] || r.category); }
 W.luAcctExport = function () {
   var D = W.__asDocs; if (!ACCT || !D || !D.choose) return toast('Nothing to export', 'error');
   var rows = ACCT.rows || [], via = function (r) { return r.method ? W.asVia({ method: r.method }) : ''; };
   var geo = function (r) { return r.method ? W.asGeo({ method: r.method, geo_status: r.geo_status }) : ''; };
   var m = { title: 'Session accounting - ' + ACCT.course, sub: rows.length + ' students  |  ' + D.stamp(), cols: ['No', 'Matric', 'Name', 'Outcome', 'Verified by', 'Location evidence'], w: [0.5, 2, 2.6, 2.2, 1.1, 1.5],
-    rows: rows.map(function (r, i) { return [i + 1, r.matric || '', r.name || '', CAT[r.category] || r.category, via(r), geo(r)]; }) };
+    rows: rows.map(function (r, i) { return [i + 1, r.matric || '', r.name || '', OUT(r), via(r), geo(r)]; }) };
   var csv = function () {
     var cell = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
     var lines = ['No,Matric,Name,Outcome,Verified by,Location evidence,Distance (m),Time,Reason'].concat(rows.map(function (r, i) {
-      return [i + 1, r.matric, r.name, CAT[r.category] || r.category, via(r), geo(r), r.distance_m == null ? '' : r.distance_m, r.at || '', r.reason || ''].map(cell).join(',');
+      return [i + 1, r.matric, r.name, OUT(r), via(r), geo(r), r.distance_m == null ? '' : r.distance_m, r.at || '', r.reason || ''].map(cell).join(',');
     }));
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv' })); a.download = D.slug(ACCT.course) + '-accounting-' + D.day() + '.csv'; document.body.appendChild(a); a.click(); a.remove();
   };
