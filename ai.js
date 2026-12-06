@@ -35,7 +35,7 @@ function ask(prompt, taskType, opts) {
       var st = err.context && err.context.status;
       if (st === 404) return { ok: false, reason: 'not_installed', message: 'AI help is not switched on yet.' };
       if (st === 413) return { ok: false, reason: 'too_long', message: b.error || 'That is too long for one request.' };
-      if (st === 429) return { ok: false, reason: 'busy', message: b.student_message || 'The free study engine is busy. Try again in a minute.' };
+      if (st === 429) return { ok: false, reason: 'busy', message: b.student_message || 'The free study engine is busy. Try again in a minute.', details: b.details || {} };
       return { ok: false, reason: 'error', message: 'AI help is not available right now.' };
     });
   }, function () { return { ok: false, reason: 'error', message: 'AI help is not available right now.' }; });
@@ -46,15 +46,18 @@ W.AI = { ask: ask, consent: consent, setConsent: setConsent };
 W.aiSelfTest = function () {
   var out = document.getElementById('ai-test-out'); if (!out) return;
   var c = client(); if (!c) { out.textContent = 'Not logged in.'; return; }
-  out.textContent = 'Checking...';
-  Promise.resolve(c.functions.invoke(FN, { body: { health: true } })).then(function (h) {
+  out.textContent = 'Checking each provider...';
+  Promise.resolve(c.functions.invoke(FN, { body: { probe: true } })).then(function (h) {
     if (h.error) { var st = h.error.context && h.error.context.status; out.textContent = st === 404 ? 'The study-ai function is not deployed yet.' : 'Could not reach it (' + (st || 'network') + ').'; return; }
-    var names = (h.data && h.data.providers_configured) || [];
+    var p = (h.data && h.data.probe) || null;
+    if (!p) { out.textContent = 'The deployed function is an older version. Paste the latest index.ts into Supabase and deploy again.'; return; }
+    var names = Object.keys(p);
     if (!names.length) { out.textContent = 'Deployed, but no API key is set yet. Add secrets in Supabase.'; return; }
-    out.textContent = 'Keys found for: ' + names.join(', ') + '. Asking one question...';
-    return ask('Reply with the single word: ready', 'quiz', { skipConsent: true }).then(function (r) {
-      out.textContent = r.ok ? 'Working. Answered by ' + r.provider + ': ' + r.text.slice(0, 40) : 'Keys are set but no provider answered: ' + r.message;
-    });
+    var why = { http_400: 'rejected the request (check the key and model)', http_401: 'key not accepted', http_403: 'key blocked or API not enabled', http_404: 'model not found', http_429: 'out of free quota for now', unreachable: 'could not be reached' };
+    out.innerHTML = names.map(function (n) {
+      var e = p[n], ok = e.status === 'ok';
+      return (ok ? 'OK: ' : 'PROBLEM: ') + n + ': ' + (ok ? 'working' : (why[e.status] || e.status)) + ' (key ' + e.key_chars + ' characters' + (e.cleaned ? ', quotes or spaces removed' : '') + ')';
+    }).join('<br>');
   }, function () { out.textContent = 'Could not reach it.'; });
 };
 function addButton() {

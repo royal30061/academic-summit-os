@@ -917,8 +917,11 @@ async function locate(args, st) {
   for (var tries = 0; tries < 3; tries++) {
     if (fx && fx.acc <= OKACC) return fx;                              // usable evidence: send it, no questions asked
     if (Date.now() < skipUntil) return fx || { none: true };           // they already chose to continue a moment ago
-    var k = await ask(fx ? { title: 'Weak GPS signal', body: 'Your location is only accurate to about ' + fx.acc + ' m. Step closer to the centre of the room or near a window and retry, or continue: your mark still counts.', cont: true, detail: diagText() }
-                         : { title: 'No location received', body: 'Turn on location and allow this site to use it (browser menu, Settings, Site settings, Location). Then retry, or continue: your mark still counts.', cont: true, detail: diagText() });
+    var k = await ask(fx ? { title: fx.acc >= 1000 ? 'Only approximate location' : 'Weak GPS signal',
+                           body: fx.acc >= 1000
+                             ? 'Your phone is giving only an approximate location (about ' + fx.acc + ' m), not GPS. Turn Location on with high accuracy, and allow PRECISE location for your browser (Android: Settings, Apps, your browser, Permissions, Location, Use precise location). Then retry, or continue: your mark still counts and your lecturer sees it as unconfirmed.'
+                             : 'Your location is only accurate to about ' + fx.acc + ' m. Step closer to the centre of the room or near a window and retry, or continue: your mark still counts.', cont: true, detail: diagText() }
+                         : { title: 'No location received', body: 'Turn on location (high accuracy) and allow this site to use PRECISE location (browser menu, Settings, Site settings, Location). Then retry, or continue: your mark still counts and your lecturer sees it as unconfirmed.', cont: true, detail: diagText() });
     if (k === 'cancel') return null;
     if (k === 'continue') { skipUntil = Date.now() + 30 * 60000; return fx || { none: true }; }
     var again = await fix(10000);

@@ -87,6 +87,12 @@ W.qaStart = function () {
       .then(function (r) {
         if (r.error || !r.data) { reset(); return showToast('Could not start: ' + ((r.error && r.error.message) || 'no session'), 'error'); }
         L.sid = r.data; L.course = course; L.refAcc = fx ? fx.acc : null; L.radius = G().radius();
+        try {   // the QR class admits only the lecturer's level for this course (database check: sql/25)
+          var lv = '', cs = (U.lec && U.lec.courses) || [], key = String(course).replace(/\s+/g, '').toUpperCase();
+          cs.forEach(function (c) { if (c && String(c.code || '').replace(/\s+/g, '').toUpperCase() === key && c.level) lv = c.level; });
+          if (!lv) { var live = (typeof liveGet === 'function') ? liveGet() : null; lv = (live && live.level) || ''; }
+          if (lv) Promise.resolve(sb.rpc('set_qa_level', { p_session: L.sid, p_level: String(lv) })).then(function () {}, function () {});
+        } catch (e) {}
         W.go('qrl');
         if (!fx) showToast('No position reading for this session' + (G().geo() ? '' : ', so distance is off'));
       });

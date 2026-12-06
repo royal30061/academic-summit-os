@@ -110,6 +110,8 @@ function panelHtml(s, b) {
   var topic = (document.getElementById('lec-topic') || {}).value || s && s.topic || '';
   var head = '<div class="flex items-center justify-between"><div><div class="lu-h">' + (s ? E(course || 'Current class') : 'No class running') + '</div><div class="lu-s">' + (s ? E(topic || 'Class in progress') : 'Start a class below and check-ins will appear here.') + '</div></div><span class="lu-pill ' + (s ? 'lu-live' : 'lu-idle') + '">' + (s ? 'Live' : 'Idle') + '</span></div>';
   if (!s) return head;
+  var lvl = String(s.level || '').replace(/\D/g, ''), dept = ''; try { dept = (U.profile && U.profile.program) || ''; } catch (e) {}
+  head += '<div class="lu-s" style="margin-top:6px">Open to: ' + (lvl ? E(lvl) + ' level' : 'every level') + (dept ? ' &middot; ' + E(dept) : '') + '. Students from other levels are refused automatically.</div>';
   var wl = windowLeft(), ble = bleOn();
   var bt = '<div class="lu-row" style="margin-top:10px"><div><div class="lu-h" style="font-size:.85rem">Nearby check-in</div><div class="lu-s">' +
     (!ble ? 'Works in the Android app. Students use the code here.' : wl == null ? 'Not broadcasting for this class.' : wl > 0 ? 'Open for ' + mmss(wl) : 'Window closed. Reopen it to let more students check in.') +

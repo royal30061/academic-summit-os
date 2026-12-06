@@ -125,3 +125,14 @@ const ASGeo = {
 
 window.ASGeo = ASGeo;
 
+// On the phone, send every navigator.geolocation call through the native plugin (real GPS, high accuracy, proper permission prompt).
+// In a browser this does nothing. It lives here, inside the bundle, because isNative and ASGeo are not visible outside it.
+if (isNative) {
+  try {
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: { getCurrentPosition: ASGeo.getCurrentPosition, watchPosition: ASGeo.watchPosition, clearWatch: ASGeo.clearWatch }
+    });
+  } catch (e) {}
+}
+
