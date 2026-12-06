@@ -53,10 +53,12 @@ W.aiSelfTest = function () {
     if (!p) { out.textContent = 'The deployed function is an older version. Paste the latest index.ts into Supabase and deploy again.'; return; }
     var names = Object.keys(p);
     if (!names.length) { out.textContent = 'Deployed, but no API key is set yet. Add secrets in Supabase.'; return; }
-    var why = { http_400: 'rejected the request (check the key and model)', http_401: 'key not accepted', http_403: 'key blocked or API not enabled', http_404: 'model not found', http_429: 'out of free quota for now', unreachable: 'could not be reached' };
+    var why = { http_400: 'rejected the request (check the key and model)', http_401: 'key not accepted', http_403: 'key blocked or API not enabled', http_404: 'model not found',
+      http_402: 'needs billing or the free plan switched on at that provider', http_429: 'out of free quota for now', unreachable: 'could not be reached' };
     out.innerHTML = names.map(function (n) {
       var e = p[n], ok = e.status === 'ok';
-      return (ok ? 'OK: ' : 'PROBLEM: ') + n + ': ' + (ok ? 'working' : (why[e.status] || e.status)) + ' (key ' + e.key_chars + ' characters' + (e.cleaned ? ', quotes or spaces removed' : '') + ')';
+      return (ok ? 'OK: ' : 'PROBLEM: ') + n + ': ' + (ok ? 'working' + (e.model && e.model !== 'default' ? ' with ' + e.model : '') : (why[e.status] || e.status)) +
+        (e.available && e.available.length ? '. This key can use: ' + e.available.join(', ') : '') + ' (key ' + e.key_chars + ' characters' + (e.cleaned ? ', quotes or spaces removed' : '') + ')';
     }).join('<br>');
   }, function () { out.textContent = 'Could not reach it.'; });
 };
