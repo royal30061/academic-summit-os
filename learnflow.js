@@ -1,4 +1,7 @@
-/* Academic Summit - learnflow.js v3: the complete learning cycle (rebuilt after audit).
+/* Academic Summit - learnflow.js v3.1: the complete learning cycle (rebuilt after audit).
+   v3.1: practice time now counts toward the Study Hub hours (Home 'Study activity', weekly total, streak). Only ACTIVE time counts: the screen must be
+   visible and the student must have tapped, typed or scrolled in the last 90 seconds. One 'Practice' entry per course per day, capped at 240 min a day,
+   and nothing is added while a timed Study session is running (that timer already counts the time).
    READ -> UNDERSTAND -> RECALL -> EXPLAIN -> ASSESS -> IDENTIFY WEAKNESSES -> REVISE -> PROGRESS.
    v3 fixes (see AUDIT.md): reads the real user's materials (as_mat_<uid>), LF.open no longer overwritten by a flag,
    footer lives inside the overlay, typing is never lost, scroll no longer jumps, light+dark themes, per-course progress,
@@ -467,8 +470,8 @@
     if (!LS.set(skey(), out) && !warned) { warned = true; toast('Phone storage is full: progress could not be saved.'); }
     queueSync();
   }
-  W.addEventListener('pagehide', function () { saveNow(); });
-  D.addEventListener('visibilitychange', function () { if (D.hidden) saveNow(); });
+  W.addEventListener('pagehide', function () { saveNow(); flushTime(); });
+  D.addEventListener('visibilitychange', function () { if (D.hidden) { saveNow(); flushTime(); } });
 
   /* sync: coalesced, backed off, and permanently disabled (local-only) if the tables do not exist, so a missing table can never
      spam the network or grow the queue (v2 retried every failed row on every tap and kept them all). */
@@ -601,10 +604,54 @@
   function bar(title, sub, back) { return '<div class="lf-bar"><button class="lf-back" data-a="back" data-to="' + (back || 'overview') + '" aria-label="Back">&#8592;</button><div class="lf-grow"><div class="lf-h">' + E(title) + '</div><div class="lf-sub">' + E(sub || '') + '</div></div></div>'; }
 
   /* =====================================================================================================
+     STUDY TIME: practice counts toward the Study Hub hours (U.sh.log is what Home and the weekly totals read)
+     ===================================================================================================== */
+  var TRK = { course: '', date: '', id: '', base: 0, act: 0, last: 0, lt: 0, t0: 0, timer: 0 }, IDLE_MS = 90000, DAY_CAP = 240;
+  function isoLocal() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function shState() { try { if (W.__sh && W.__sh.state) return W.__sh.state(); if (typeof U !== 'undefined' && U) { U.sh = U.sh || {}; U.sh.log = U.sh.log || []; return U.sh; } } catch (e) {} return null; }
+  function courseLabel(key) { try { var cs = (W.as2Courses && W.as2Courses()) || []; for (var i = 0; i < cs.length; i++) if (cs[i] && ck(cs[i].code) === ck(key)) return cs[i].code; } catch (e) {} return key; }
+  function touch() { TRK.last = Date.now(); }
+  function trackBegin(key) {
+    if (TRK.course && ck(TRK.course) === ck(key)) { touch(); return; }
+    flushTime();
+    var s = shState(), today = isoLocal(), id = 'lf_' + today + '_' + ck(key), e = null;
+    if (s) (s.log || []).forEach(function (x) { if (x.id === id) e = x; });
+    TRK.course = key; TRK.date = today; TRK.id = id; TRK.base = e ? (e.focused || 0) : 0; TRK.act = 0; TRK.t0 = Date.now(); TRK.lt = Date.now(); touch();
+    if (!TRK.timer) TRK.timer = setInterval(trackTick, 1000);
+  }
+  function trackTick() {
+    var now = Date.now(), dt = Math.min(Math.max(now - (TRK.lt || now), 0), 2500); TRK.lt = now;   // a sleeping phone must not add a lump of time
+    if (!LF.isOpen || !TRK.course || D.hidden) return;
+    if (now - TRK.last <= IDLE_MS) { TRK.act += dt; if (Math.floor(TRK.act / 30000) !== Math.floor((TRK.act - dt) / 30000)) flushTime(); }   // saved about every 30 s of real activity
+  }
+  function flushTime() {
+    var t = TRK; if (!t.course) return;
+    var mins = Math.round(t.act / 60000); if (mins < 1) return;
+    var s = shState(); if (!s) return;
+    try { if (typeof U !== 'undefined' && U && U.role === 'lecturer') return; } catch (e) {}
+    if (s.active) return;                                          // a timed Study session is running and already counts this time
+    var today = t.date, log = s.log = s.log || [], e = null, others = 0;
+    log.forEach(function (x) { if (x.id === t.id) e = x; else if (x.date === today && x.method === 'Practice') others += x.focused || 0; });
+    var focused = Math.min(t.base + mins, Math.max(0, DAY_CAP - others)); if (focused <= 0) return;
+    if (!e) { e = { id: t.id, date: today, course: courseLabel(t.course), topic: 'Practice: quizzes, recall and reading', method: 'Practice', planned: focused, focused: 0, running: 0, status: 'done', valid: false, understanding: 0, met: '', difficulties: '', notes: '', planId: null }; log.push(e); }
+    e.focused = focused; e.running = focused; e.planned = Math.max(e.planned || 0, focused); e.valid = focused >= 5;
+    if (e.valid) { try { var rl = (U.readLog = U.readLog || {}), d = (rl[today] = rl[today] || []); if (d.indexOf(e.course) < 0) d.push(e.course); } catch (er) {} }
+    if (log.length > 400) s.log = log.slice(-400);
+    try { if (typeof save === 'function') save(); } catch (er) {}
+  }
+  function trackEnd() { flushTime(); clearInterval(TRK.timer); TRK.timer = 0; TRK.course = ''; }
+  function timeNote() {
+    flushTime(); var s = shState(), e = null; if (s) (s.log || []).forEach(function (x) { if (x.id === TRK.id) e = x; });
+    if (!e || !e.focused) return '';
+    return '<div class="lf-card"><b style="font-size:.85rem">Study time counted</b><p class="lf-sub" style="margin-top:4px">' + e.focused + ' min of practice for this course today now counts toward your study hours' + (e.focused < 5 ? '. A day needs 5 minutes to count toward your streak.' : '.') + '</p></div>';
+  }
+
+  /* =====================================================================================================
      OPEN / LAUNCH / NAVIGATION
      ===================================================================================================== */
   var BACK = { overview: 'exit', pick: 'exit', empty: 'exit', reading: 'overview', modes: 'overview', quiz: 'modes', quizconfirm: 'quiz', quizresult: 'modes', quizreview: 'quizresult', recall: 'modes', recallreview: 'recall', report: 'recallreview', decision: 'report', plan: 'overview' };
   function openCourse(key) {
+    trackBegin(key);
     LF.course = key; LF.meta = metaOf(key); LF.secs = segment(LF.meta.text, key);
     var c = cs(); LF.section = Math.min(Math.max(0, c.section || 0), LF.secs.length - 1); LF.page = c.page || 0;
     LF.quiz = c.quiz || null; LF.recall = c.recall || null; LF.report = c.report || null; LF.mode = '';
@@ -626,7 +673,7 @@
   }
   function open(course) { var v = LF._preferView; LF._preferView = null; launch(course, v || 'overview'); }   /* v2-compatible entry point */
   function close() {
-    saveNow(); LF.isOpen = false; stopTick(); if (root) root.style.display = 'none';
+    saveNow(); trackEnd(); LF.isOpen = false; stopTick(); if (root) root.style.display = 'none';
     try { W.dispatchEvent(new CustomEvent('lf:close')); } catch (e) {}
   }
   function goBack(to) { if (!to || to === 'exit') return close(); LF.view = to; render(); }
@@ -783,7 +830,7 @@
     paint(bar('Examination results', s.weakOnly ? 'Weak-spot quiz' : s.short ? 'Section exam' : 'Quick Quiz', 'modes') +
       '<div class="lf-card" style="text-align:center"><div style="font-size:2.4rem;font-weight:800;color:' + (r.pct >= 80 ? 'var(--lf-ok)' : r.pct >= 50 ? 'var(--lf-warn)' : 'var(--lf-bad)') + '">' + r.correct + '/' + r.total + ' &mdash; ' + r.pct + '%</div>' +
       '<div class="lf-row" style="justify-content:center;margin-top:10px">' + chip('well', 'Correct ' + r.correct) + chip('weak', 'Incorrect ' + r.incorrect) + chip('clarify', 'Unanswered ' + r.unanswered) + (mins ? chip('info', mins + ' min') : '') + '</div>' +
-      '<p class="lf-sub" style="margin-top:10px">' + summary + '</p></div>' +
+      '<p class="lf-sub" style="margin-top:10px">' + summary + '</p></div>' + timeNote() +
       (r.sureWrong ? '<div class="lf-card lf-warncard"><b style="color:var(--lf-warn)">' + r.sureWrong + ' answer' + (r.sureWrong > 1 ? 's' : '') + ' you were certain about, but wrong</b><p class="lf-sub" style="margin-top:4px">These are your most valuable corrections: confident mistakes are the ones that cost marks in a real exam, and correcting them sticks best.</p></div>' : '') + secRows +
       (s.scheduled ? '<div class="lf-card"><b style="font-size:.85rem">Revision scheduled</b><p class="lf-sub" style="margin-top:4px">We will bring the weak sections back on ' + E(new Date(s.scheduled).toLocaleDateString()) + ', when you are about to forget them.</p></div>' : '') +
       '<div class="lf-card"><div class="lf-h" style="font-size:.95rem">Review your mistakes</div><p class="lf-sub" style="margin:6px 0 10px">Every question is reviewable, including the ones you got right.</p><div class="lf-row">' + btn('review', 'Review Mistakes', { g: 1, d: { f: 'mistakes' } }) + btn('review', 'Review All', { s: 1, g: 1, d: { f: 'all' } }) + '</div></div>',
@@ -855,7 +902,7 @@
     var rp = LF.report, sec = rp && LF.secs[LF.recall ? LF.recall.section : LF.section]; if (!rp || !sec) { LF.view = 'recall'; return render(); }
     var col = rp.overall >= 75 ? 'var(--lf-ok)' : rp.overall >= 50 ? 'var(--lf-warn)' : 'var(--lf-bad)';
     paint(bar('Your conceptual understanding', sec.title, 'recallreview') +
-      '<div class="lf-card"><div style="font-size:2.2rem;font-weight:800;color:' + col + '">' + rp.overall + '%</div><div class="lf-sub">Based on how well your explanations covered the ideas in your notes' + (rp.hints ? ', adjusted for ' + rp.hints + ' hint' + (rp.hints > 1 ? 's' : '') : '') + '</div>' + prog(rp.overall, 100) + '</div>' +
+      '<div class="lf-card"><div style="font-size:2.2rem;font-weight:800;color:' + col + '">' + rp.overall + '%</div><div class="lf-sub">Based on how well your explanations covered the ideas in your notes' + (rp.hints ? ', adjusted for ' + rp.hints + ' hint' + (rp.hints > 1 ? 's' : '') : '') + '</div>' + prog(rp.overall, 100) + '</div>' + timeNote() +
       '<div class="lf-card"><div class="lf-h" style="font-size:.95rem">Concepts identified</div><div class="lf-row" style="margin-top:8px">' + rp.well.map(function (c) { return chip('well', E(c.term)); }).join('') + rp.clarify.map(function (c) { return chip('clarify', E(c.term)); }).join('') + rp.weak.map(function (c) { return chip('weak', E(c.term)); }).join('') + '</div></div>' +
       '<div class="lf-card"><div class="lf-h" style="font-size:.95rem">Understanding assessment</div>' +
       '<div class="lf-row lf-between" style="margin-top:8px"><span style="color:var(--lf-ok)">Well understood</span><b>' + rp.well.length + '</b></div><div class="lf-row lf-between" style="margin-top:6px"><span style="color:var(--lf-warn)">Needs clarification</span><b>' + rp.clarify.length + '</b></div><div class="lf-row lf-between" style="margin-top:6px"><span style="color:var(--lf-bad)">Requires revision</span><b>' + rp.weak.length + '</b></div>' +
@@ -970,6 +1017,7 @@
       var fn = ACT[b.getAttribute('data-a')]; if (!fn) return; e.preventDefault();
       try { fn(b.dataset, b); } catch (err) { toast('Something went wrong: ' + (err && err.message || err)); }
     });
+    ['pointerdown', 'touchstart', 'keydown', 'input', 'scroll'].forEach(function (ev) { root.addEventListener(ev, touch, true); });   // real activity keeps the study clock running
     root.addEventListener('change', function (e) { var c = e.target.getAttribute && e.target.getAttribute('data-c'); if (c && CHG[c]) CHG[c](e.target); });
     root.addEventListener('input', function (e) { if (e.target.id === 'lf-ans' && LF.recall) { LF.recall.answers[LF.recall.i] = e.target.value; persist(); } });   /* autosave every keystroke (debounced write) */
   }
@@ -978,7 +1026,7 @@
   /* =====================================================================================================
      PUBLIC API
      ===================================================================================================== */
-  LF.open = open; LF.launch = launch; LF.close = close; LF.render = render; LF.persist = persist; LF.flush = flush; LF.handleBack = handleBack;
+  LF.studyTime = function () { flushTime(); return TRK.course ? Math.round(TRK.act / 1000) : 0; }; LF.open = open; LF.launch = launch; LF.close = close; LF.render = render; LF.persist = persist; LF.flush = flush; LF.handleBack = handleBack;
   LF.startQuiz = startQuiz; LF.startRecall = startRecall; LF.submitQuiz = submitQuiz; LF.finishRecall = finishRecall; LF.startRevision = startRevision; LF.exportJSON = exportJSON;
   LF.dueCount = function (course) { try { return dueList(course || null).length; } catch (e) { return 0; } };
   LF.resumeInfo = function (course) {
