@@ -1,4 +1,7 @@
-/* Academic Summit - learnflow.js v3.1: the complete learning cycle (rebuilt after audit).
+/* Academic Summit - learnflow.js v3.2: the complete learning cycle (rebuilt after audit).
+   v3.2: (1) the offline quiz refuses headings, numbering and fragments as terms or as sentences to blank out (slide-style notes used to produce junk options);
+   (2) optional AI-written questions through ai.js / the study-ai function, only after the student agrees. Every AI question must quote a line that really is
+   in the student's notes, or it is thrown away; if the AI is busy, declined or gives too few good questions, the offline quiz is used.
    v3.1: practice time now counts toward the Study Hub hours (Home 'Study activity', weekly total, streak). Only ACTIVE time counts: the screen must be
    visible and the student must have tapped, typed or scrolled in the last 90 seconds. One 'Practice' entry per course per day, capped at 240 min a day,
    and nothing is added while a timed Study session is running (that timer already counts the time).
@@ -48,6 +51,23 @@
   function hashStr(s) { var h = 5381; s = String(s); for (var i = 0; i < s.length; i += Math.max(1, s.length >> 9)) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return h >>> 0; }
   function shuffle(a, rnd) { a = a.slice(); var R = rnd || Math.random; for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(R() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   var PRON = /^(it|its|this|that|these|those|they|their|them|he|she|his|her|we|you|there|here|which|who|one|such|both|each|some|many|most|all|another)\b/i;
+  /* slide-style notes are full of headings, numbering and half lines. These tests keep them out of terms and out of sentences we blank. */
+  var GENERIC = /^(?:aim|aims|debate|summary|conclusion|introduction|overview|note|notes|example|examples|question|questions|answer|answers|key|link|part|section|chapter|lecture|week|unit|topic|slide|page|figure|table|still|however|but|and|so|thus|hence|therefore|also|next|first|last|today|then|now|here|there|recap|agenda|outline|objectives?)\b/i;
+  function goodTerm(t) {
+    t = String(t || '').trim();
+    if (t.length < 3 || t.length > 60 || words(t) > 6) return false;
+    if (!/^[A-Za-z]/.test(t) || /[:;,()\[\]\/]/.test(t) || GENERIC.test(t)) return false;
+    if (/\b(?:and|or|of|the|a|an|to|in|on|with|for|by|at|as|is|are)$/i.test(t)) return false;           // a line cut off mid-phrase
+    if (/\d/.test(t.replace(/\b(?:1[0-9]{3}|20[0-9]{2})\b/g, ''))) return false;
+    return true;
+  }
+  function goodSentence(x) {
+    x = String(x || '').trim(); var w = words(x);
+    if (w < 8 || w > 45 || !/[.!?]["')\]]?$/.test(x)) return false;
+    if (/^\s*(?:\d+[.)]|[a-z][.)]\s|part\b|section\b|chapter\b|lecture\b|slide\b|week\b|unit\b)/i.test(x)) return false;
+    var up = (x.match(/[A-Z]/g) || []).length, lo = (x.match(/[a-z]/g) || []).length;
+    return up <= lo * 0.6;                                                                               // not an ALL-CAPS heading
+  }
 
   /* ---------- materials: the same store the Study Hub writes ---------- */
   function matStore() { return LS.get('as_mat_' + userId(), {}) || {}; }
@@ -158,9 +178,12 @@
       else if ((m = s.match(/(?:for example|for instance|such as)[,:]?\s+(.{6,})$/i))) { term = prevSubj || head || 'the concept'; kind = 'example'; extra = m[1]; }
       if (!term) { var sm = s.match(/^([A-Z][A-Za-z' -]{3,60}?)[,:]\s+/); if (sm && !PRON.test(sm[1])) { term = sm[1]; kind = 'explain'; } }
       if (!term || PRON.test(term)) { var sub = s.match(/^([A-Z][A-Za-z' -]{3,60}?)\s+(?:is|are|was|were|has|have|can|will|examines|studies|focuses)/); if (sub && !PRON.test(sub[1])) prevSubj = sub[1]; return; }
-      term = term.split(/\s+(?:focuses|focus|examines|examine|studies|study|compares|compare|describes|describe|looks|look|concerns|concern|deals|deal|is|are|was|were|has|have|can|will|means|refers|emphasises|emphasizes|stresses)\b/i)[0];
+      var rawTerm = term.trim();
+      term = term.split(/\s+(?:focuses|focus|examines|examine|studies|study|compares|compare|describes|describe|looks|look|concerns|concern|deals|deal|is|are|was|were|has|have|can|will|means|refers|emphasises|emphasizes|stresses|happens|happen|results|result|leads|lead|occurs|occur|makes|make|gives|give|shows|show|requires|require|argued|argues|believed|believe|explained|explains|said|says|depends|depend|uses|use|reduces|reduce|increases|increase|exists|arises|arise|comes|come|helps|help|allows|allow|involves|involve|produces|produce|creates|create|causes|cause|measures|measure|determines|determine|grows|grow)\b/i)[0];
+      if (kind === 'def' && term.replace(/^(the|a|an)\s+/i, '').trim() !== rawTerm.replace(/^(the|a|an)\s+/i, '').trim()) return;   // the 'is/are' we found is not right after the subject: not a clean definition
       term = term.replace(/^(the|a|an)\s+/i, '').replace(/[.,;:]$/, '').trim();
       if (term.length < 3 || words(term) > 7) return;
+      if (!goodTerm(term) || !goodSentence(full)) return;
       var key = term.toLowerCase(); if (seen[key]) return; seen[key] = 1;
       prevSubj = term;
       out.push({ id: 'c' + i + '_' + out.length, term: term, kind: kind, src: full, extra: extra, at: i, ideas: ideas(full).slice(0, 12) });
@@ -247,7 +270,9 @@
     }
     var inS = {}; ideas(sentence).forEach(function (k) { inS[k] = 1; });
     var a = ans.toLowerCase(), s3 = a.slice(-3), s2 = a.slice(-2), proper = /^[A-Z]/.test(ans);
-    var ranked = Object.keys(P.vocab).filter(function (k) { return k !== a && !inS[stemw(k)] && stemw(k) !== stemw(a) && Math.abs(k.length - a.length) <= 4; }).map(function (k) {
+    var WEAKD = /^(?:already|today|still|however|therefore|thus|hence|rather|quite|very|really|simply|likely|usually|often|always|never|every|another|either|neither|within|without|among|because|though|although|while|whether|which|those|these|their|there|where|being|having|doing|other|others|about|after|before|again)$/;
+    var kind = function (w) { var m = w.match(/(ing|ion|ions|ed|ly|ity|ities|al|ic|ive|ous|ment|ness|ers?|s)$/); return m ? (m[1] === 'ions' ? 'ion' : m[1] === 'ities' ? 'ity' : m[1] === 'ers' ? 'er' : m[1]) : 'other'; }, ak = kind(a);
+    var ranked = Object.keys(P.vocab).filter(function (k) { return k !== a && !WEAKD.test(k) && kind(k) === ak && !inS[stemw(k)] && stemw(k) !== stemw(a) && Math.abs(k.length - a.length) <= 4; }).map(function (k) {
       var v = P.vocab[k], ratio = v.cap / v.n, r = (k.slice(-3) === s3 ? 0 : k.slice(-2) === s2 ? 6 : 14) + Math.abs(k.length - a.length) * 2 + R() * 8;
       if (proper && ratio < 0.5) r += 12; if (!proper && ratio >= 0.7) r += 12;
       return { k: k, r: r };
@@ -281,6 +306,7 @@
     return mk('term', 'Which term matches this description: "' + cap(tail) + '"?', cap(c.term), picks.map(cap), 'Your material states: "' + c.src + '"', c, p.sec, R, null);
   }
   function qCloze(src, c, sec, P, R) {
+    if (!goodSentence(src)) return null;
     var toks = []; src.replace(/[A-Za-z0-9][A-Za-z0-9'-]*/g, function (m, off) { toks.push({ w: m, i: off }); return m; });
     if (toks.length < 8 || toks.length > 45) return null;
     var best = null, bs = 0;
@@ -316,7 +342,7 @@
     var wk = shuffle(cands.filter(isWeak), R), rest = shuffle(cands.filter(function (p) { return !isWeak(p); }), R);
     var queue = o.weakOnly ? wk : wk.slice(0, Math.ceil(count * 0.4)).concat(rest, wk.slice(Math.ceil(count * 0.4)));
     var seenSrc = {}; cands.forEach(function (p) { seenSrc[p.c.src] = 1; });
-    var sents = []; secs.forEach(function (sec) { sec.sents.forEach(function (s) { if (!seenSrc[s] && words(s) >= 9 && words(s) <= 40) sents.push({ s: s, sec: sec }); }); });
+    var sents = []; secs.forEach(function (sec) { sec.sents.forEach(function (s) { if (!seenSrc[s] && goodSentence(s) && words(s) >= 9 && words(s) <= 40) sents.push({ s: s, sec: sec }); }); });
     var qs = [], usedStem = {}, usedSrc = {}, turn = 0;
     function take(q, src) { if (!q) return false; var k = q.stem.toLowerCase(); if (usedStem[k] || usedSrc[src]) return false; usedStem[k] = 1; usedSrc[src] = 1; qs.push(q); return true; }
     queue.forEach(function (p) {
@@ -649,7 +675,7 @@
   /* =====================================================================================================
      OPEN / LAUNCH / NAVIGATION
      ===================================================================================================== */
-  var BACK = { overview: 'exit', pick: 'exit', empty: 'exit', reading: 'overview', modes: 'overview', quiz: 'modes', quizconfirm: 'quiz', quizresult: 'modes', quizreview: 'quizresult', recall: 'modes', recallreview: 'recall', report: 'recallreview', decision: 'report', plan: 'overview' };
+  var BACK = { gen: 'modes', overview: 'exit', pick: 'exit', empty: 'exit', reading: 'overview', modes: 'overview', quiz: 'modes', quizconfirm: 'quiz', quizresult: 'modes', quizreview: 'quizresult', recall: 'modes', recallreview: 'recall', report: 'recallreview', decision: 'report', plan: 'overview' };
   function openCourse(key) {
     trackBegin(key);
     LF.course = key; LF.meta = metaOf(key); LF.secs = segment(LF.meta.text, key);
@@ -684,7 +710,7 @@
     var ta = D.getElementById('lf-ans'); if (ta && LF.recall && LF.view === 'recall') LF.recall.answers[LF.recall.i] = ta.value;   /* never lose typing on a re-render */
     var v = LF.view; stopTick();
     if (!LF.course && v !== 'empty' && v !== 'pick') v = LF.view = 'pick';
-    var fn = { overview: overview, reading: reading, modes: modes, quiz: quiz, quizconfirm: quizconfirm, quizresult: quizresult, quizreview: quizreview, recall: recall, recallreview: recallreview, report: report, decision: decision, plan: plan, pick: pick, empty: empty }[v] || overview;
+    var fn = { gen: genView, overview: overview, reading: reading, modes: modes, quiz: quiz, quizconfirm: quizconfirm, quizresult: quizresult, quizreview: quizreview, recall: recall, recallreview: recallreview, report: report, decision: decision, plan: plan, pick: pick, empty: empty }[v] || overview;
     fn();
   }
 
@@ -707,7 +733,7 @@
     var s = LF.settings, chk = function (k, label) { return '<label class="lf-tool"><input type="checkbox" data-c="chk" data-k="' + k + '"' + (s[k] ? ' checked' : '') + '> ' + label + '</label>'; };
     return '<label class="lf-tool">Section <select data-c="sec">' + LF.secs.map(function (x) { return '<option value="' + x.idx + '"' + (x.idx === LF.section ? ' selected' : '') + '>' + (x.idx + 1) + '</option>'; }).join('') + '</select></label>' +
       '<label class="lf-tool">Questions <input type="number" min="5" max="20" step="1" value="' + s.count + '" data-c="count"></label>' +
-      chk('shuffle', 'Shuffle') + chk('hints', 'Hints') + chk('clock', 'Clock') + chk('timed', 'Timed exam') + chk('adaptive', 'Target weak spots') +
+      chk('shuffle', 'Shuffle') + chk('hints', 'Hints') + chk('clock', 'Clock') + chk('timed', 'Timed exam') + chk('adaptive', 'Target weak spots') + (W.AI && W.AI.setConsent ? '<label class="lf-tool"><input type="checkbox" data-c="ai"' + (aiState() === 'yes' ? ' checked' : '') + '> AI-written questions</label>' : '') +
       '<button class="lf-tool" data-a="export">Export</button><button class="lf-tool" data-a="reset">Reset</button>';
   }
   function overview() {
@@ -751,16 +777,99 @@
   }
 
   /* ---------- quiz ---------- */
+
+  /* ---------- AI-written questions: optional, only with the student's agreement ---------- */
+  var AI_MAX_CHARS = 12000, AI_PER_SEC = 2400, askFn = null;
+  function aiState() { try { return W.AI && W.AI.state ? W.AI.state() : (W.AI && W.AI.consent && W.AI.consent() ? 'yes' : null); } catch (e) { return null; } }
+  function normTxt(x) { return String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function aiPickSections(scope) {
+    var pool = scope.filter(function (x) { return x && x.words >= 60; }); if (!pool.length) pool = scope.slice(0, 1);
+    var pick = [], k = Math.min(6, pool.length), step = pool.length / k;
+    for (var i = 0; i < k; i++) pick.push(pool[Math.floor(i * step)]);
+    var per = Math.min(AI_PER_SEC, Math.floor(AI_MAX_CHARS / pick.length)), out = [];
+    pick.forEach(function (x) {
+      var t = x.text.replace(/\s+/g, ' ').trim(); if (t.length > per) { t = t.slice(0, per); var cut = t.lastIndexOf('. '); if (cut > per * 0.5) t = t.slice(0, cut + 1); }
+      out.push({ idx: x.idx, title: x.title, text: t });
+    });
+    return out;
+  }
+  function aiPrompt(blocks, n) {
+    return 'You write university exam practice questions using ONLY the notes below. Write ' + n + ' multiple-choice questions spread across the sections.\n' +
+      'Rules: each question has exactly 4 options and exactly one correct answer; the wrong options must be plausible and about the same topic; never use "all of the above" or "none of the above"; ' +
+      'ask about ideas, causes, comparisons, definitions, names and dates, never about headings, slide numbers or layout; each question must make sense on its own without seeing the notes.\n' +
+      'For every question include "evidence": an exact quote of at most 25 words copied from the notes that proves the correct answer.\n' +
+      'Reply with JSON only, no other text, in this shape: {"questions":[{"section":1,"stem":"...","options":["...","...","...","..."],"answer":0,"evidence":"...","explanation":"one short sentence"}]}\n' +
+      '"answer" is the index 0 to 3 of the correct option. "section" is the section number below.\n\nNOTES\n' +
+      blocks.map(function (b, i) { return '[Section ' + (i + 1) + ': ' + b.title + ']\n' + b.text; }).join('\n\n');
+  }
+  function aiParse(text) {
+    var t = String(text || '').replace(/```(?:json)?/gi, ''), a = t.indexOf('{'), z = t.lastIndexOf('}'); if (a < 0 || z <= a) return [];
+    try { var d = JSON.parse(t.slice(a, z + 1)); return Array.isArray(d) ? d : (d && d.questions) || []; } catch (e) { return []; }
+  }
+  function aiValidate(arr, blocks) {
+    var notes = normTxt(blocks.map(function (b) { return b.text; }).join(' ')), out = [], seen = {};
+    (arr || []).forEach(function (q) {
+      if (!q || typeof q.stem !== 'string' || !Array.isArray(q.options) || q.options.length !== 4) return;
+      var stem = q.stem.trim(), opts = q.options.map(function (o) { return String(o == null ? '' : o).trim(); }), ans = Number(q.answer);
+      if (stem.length < 15 || stem.length > 300 || !(ans >= 0 && ans <= 3) || ans !== Math.floor(ans)) return;
+      if (opts.some(function (o) { return !o || o.length > 180 || /^(?:all|none|both)\s+of\s+the\s+above/i.test(o); })) return;
+      var low = {}; opts.forEach(function (o) { low[o.toLowerCase()] = 1; }); if (Object.keys(low).length !== 4) return;
+      var ev = String(q.evidence || '').trim(); if (ev.length < 12) return;
+      var parts = ev.split(/\.\.\.|\u2026/).map(normTxt).filter(function (x) { return x.length >= 8; });
+      if (!parts.length || !parts.every(function (x) { return notes.indexOf(x) >= 0; })) return;           // the proof must really be in the student's notes
+      var key = normTxt(stem); if (seen[key]) return; seen[key] = 1;
+      var b = blocks[Math.max(0, Math.min(blocks.length - 1, (Number(q.section) || 1) - 1))], pairs = shuffle(opts.map(function (o, i) { return { t: o, ok: i === ans }; }));
+      out.push({ type: 'ai', ai: true, stem: stem, options: pairs.map(function (x) { return x.t; }), from: [null, null, null, null], key: pairs.findIndex(function (x) { return x.ok; }),
+        explanation: (q.explanation ? String(q.explanation).trim() + ' ' : '') + 'Your notes: "' + ev + '"', concept: stem.slice(0, 60), conceptId: 'ai' + out.length, section: b.idx, sectionTitle: b.title });
+    });
+    return out;
+  }
+  function genAI(scope, want) {
+    var blocks = aiPickSections(scope); if (!blocks.length) return Promise.resolve({ ok: false, message: 'No notes to use.' });
+    return W.AI.ask(aiPrompt(blocks, want), 'quiz').then(function (r) {
+      if (!r || !r.ok) return { ok: false, message: r && r.message, reason: r && r.reason };
+      var qs = aiValidate(aiParse(r.text), blocks);
+      return { ok: qs.length >= 5, questions: qs.slice(0, want), provider: r.provider, got: qs.length };
+    }, function () { return { ok: false }; });
+  }
+  function askBox(title, msg, yes, no, fn) {
+    shell(); askFn = fn; var m = D.createElement('div'); m.className = 'lf-modal'; m.id = 'lf-modal';
+    m.innerHTML = '<div class="lf-card"><div class="lf-h" style="font-size:1rem">' + E(title) + '</div><p class="lf-sub" style="margin:8px 0 14px;line-height:1.55">' + E(msg) + '</p><div class="lf-row"><button class="lf-btn2 lf-grow" data-a="askno">' + E(no) + '</button><button class="lf-btn lf-grow" data-a="askyes">' + E(yes) + '</button></div></div>';
+    root.appendChild(m);
+  }
+  function genView() {
+    paint(bar('Writing your questions', 'AI help', 'modes') + '<div class="lf-card" style="text-align:center"><div class="lf-h">Writing questions from your notes...</div><p class="lf-sub" style="margin-top:8px">This usually takes 5 to 20 seconds. If the AI is busy you get the basic questions instead.</p><div class="lf-prog"><i style="width:60%"></i></div></div>');
+  }
+
   function startQuiz(short, sectionOnly, weakOnly) {
     var sec = LF.secs[LF.section], scope = sectionOnly ? [sec] : LF.secs; if (!sec) { LF.isOpen = true; LF.view = 'modes'; render(); return toast('Nothing to quiz yet.'); }
     var want = weakOnly ? 10 : short ? Math.max(5, Math.min(10, LF.settings.count)) : LF.settings.count;
     var rnd = LF.settings.shuffle ? null : mulberry(hashStr(LF.course + ':' + LF.section));
-    var qs = buildMCQ(scope, want, rnd, { pool: LF.secs, weak: (LF.settings.adaptive || weakOnly) ? weakOf() : {}, weakOnly: !!weakOnly });
-    if (!qs.length) { LF.isOpen = true; LF.view = 'modes'; render(); toast(weakOnly ? 'No weak concepts recorded yet. Take a quiz or an Active Recall first.' : 'These notes do not have enough clear statements for a quiz yet. Try Active Recall or add fuller notes.'); return; }
-    LF.quiz = { id: 'qz_' + Date.now(), section: LF.section, scope: sectionOnly ? 'section' : 'material', weakOnly: !!weakOnly, questions: qs, answers: qs.map(function () { return null; }), conf: qs.map(function () { return null; }), flags: qs.map(function () { return false; }),
-      i: 0, status: 'active', created: now(), active: 0, limit: LF.settings.timed ? qs.length * 45 : 0, short: !!short,
-      notice: qs.length < want ? 'Only ' + qs.length + ' good questions could be built from this material, so the exam is shorter.' : '' };
-    LF.mode = 'quiz'; LF.view = 'quiz'; persist(); render();
+    var offline = buildMCQ(scope, want, rnd, { pool: LF.secs, weak: (LF.settings.adaptive || weakOnly) ? weakOf() : {}, weakOnly: !!weakOnly });
+    function launchQuiz(qs, ex) {
+      ex = ex || {};
+      if (!qs.length) { LF.isOpen = true; LF.view = 'modes'; render(); toast(weakOnly ? 'No weak concepts recorded yet. Take a quiz or an Active Recall first.' : 'These notes do not have enough clear statements for a quiz yet. Try Active Recall or add fuller notes.'); return; }
+      LF.quiz = { id: 'qz_' + Date.now(), section: LF.section, scope: sectionOnly ? 'section' : 'material', weakOnly: !!weakOnly, questions: qs, answers: qs.map(function () { return null; }), conf: qs.map(function () { return null; }), flags: qs.map(function () { return false; }),
+        i: 0, status: 'active', created: now(), active: 0, limit: LF.settings.timed ? qs.length * 45 : 0, short: !!short, ai: !!ex.ai, aiProvider: ex.provider || '',
+        notice: qs.length < want ? 'Only ' + qs.length + ' good questions could be built from this material, so the exam is shorter.' : '' };
+      LF.mode = 'quiz'; LF.view = 'quiz'; persist(); render();
+    }
+    var wantAI = !weakOnly && W.AI && W.AI.ask && aiState() !== 'no';
+    if (!wantAI) return launchQuiz(offline);
+    function runAI() {
+      LF.view = 'gen'; render(); var my = (LF.genId = Date.now());
+      genAI(scope, want).then(function (r) {
+        if (LF.genId !== my || !LF.isOpen || LF.view !== 'gen') return;                       // the student went back: drop it
+        if (r.ok) return launchQuiz(r.questions, { ai: true, provider: r.provider });
+        launchQuiz(offline); toast(offline.length ? 'AI help is busy, so these are the basic questions.' : (r.message || 'AI help is not available right now.'));
+      });
+    }
+    if (aiState() === null) {
+      LF.isOpen = true; if (LF.view !== 'modes') { LF.view = 'modes'; render(); }
+      return askBox('Use AI to write better questions?', 'If you agree, a few sections of your notes are sent to an AI service when you start a quiz. Nothing else is shared, and your name is not sent. You can switch this off any time under Session tools. If you say no, you still get the basic questions.', 'Use AI help', 'Not now',
+        function (yes) { try { W.AI.setConsent(!!yes); } catch (e) {} if (yes) runAI(); else launchQuiz(offline); });
+    }
+    runAI();
   }
   function fmt(sec) { sec = Math.max(0, sec | 0); return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0'); }
   function clockText(s) { return s.limit ? fmt(s.limit - s.active) + ' left' : fmt(s.active); }
@@ -781,7 +890,7 @@
     if (s.status !== 'active') { LF.view = 'quizresult'; return render(); }
     var q = s.questions[s.i], n = s.questions.length, a = s.answers[s.i], answered = s.answers.filter(function (x) { return x != null; }).length;
     var clock = (LF.settings.clock || s.limit) ? '<span class="lf-chip lf-info" id="lf-clock">' + clockText(s) + '</span>' : '';
-    paint(bar(s.weakOnly ? 'Weak-spot quiz' : s.short ? 'Section exam' : 'Quick Quiz', 'QUESTION ' + String(s.i + 1).padStart(2, '0') + ' OF ' + n + ' \u00b7 ' + answered + ' answered', 'modes') +
+    paint(bar(s.weakOnly ? 'Weak-spot quiz' : s.short ? 'Section exam' : 'Quick Quiz', 'QUESTION ' + String(s.i + 1).padStart(2, '0') + ' OF ' + n + ' \u00b7 ' + answered + ' answered' + (s.ai ? ' \u00b7 AI-written' : ''), 'modes') +
       prog(s.i + 1, n) + '<div class="lf-row lf-between" style="margin-bottom:10px"><span class="lf-sub">' + E(q.sectionTitle) + '</span>' + clock + '</div>' +
       (s.notice ? '<div class="lf-card lf-sub">' + E(s.notice) + '</div>' : '') +
       '<div class="lf-card"><b style="font-size:1rem;line-height:1.55;display:block">' + E(q.stem) + '</b><div style="margin-top:12px" role="group" aria-label="Answer options">' +
@@ -1003,12 +1112,15 @@
     startRev: function (d) { startRevision(d.id); },
     export: function () { exportJSON(); },
     reset: function () { confirmBox('Reset this material?', 'Your current quiz, recall session and report for this course will be cleared. Progress history and your revision schedule are kept.', 'Reset', function () { LF.quiz = null; LF.recall = null; LF.report = null; LF.view = 'overview'; persist(true); render(); }); },
+    askyes: function () { var f = askFn; askFn = null; var m = D.getElementById('lf-modal'); if (m) m.remove(); if (f) f(true); },
+    askno: function () { var f = askFn; askFn = null; var m = D.getElementById('lf-modal'); if (m) m.remove(); if (f) f(false); },
     mok: function () { var f = modalFn; modalFn = null; var m = D.getElementById('lf-modal'); if (m) m.remove(); if (f) f(); },
     mcancel: function () { modalFn = null; var m = D.getElementById('lf-modal'); if (m) m.remove(); }
   };
   var CHG = {
     sec: function (t) { LF.section = +t.value; LF.page = 0; persist(); render(); },
     count: function (t) { LF.settings.count = Math.max(5, Math.min(20, parseInt(t.value, 10) || 20)); t.value = LF.settings.count; persist(); },
+    ai: function (t) { try { W.AI.setConsent(t.checked); } catch (e) {} toast(t.checked ? 'AI help is on: sections of your notes are sent to an AI service when you start a quiz.' : 'AI help is off. Your notes stay on this phone.'); },
     chk: function (t) { LF.settings[t.getAttribute('data-k')] = t.checked; persist(); if (t.getAttribute('data-k') === 'hints' || t.getAttribute('data-k') === 'clock') render(); }
   };
   function bind() {

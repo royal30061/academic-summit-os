@@ -40,7 +40,8 @@ function ask(prompt, taskType, opts) {
     });
   }, function () { return { ok: false, reason: 'error', message: 'AI help is not available right now.' }; });
 }
-W.AI = { ask: ask, consent: consent, setConsent: setConsent };
+function state() { try { var v = localStorage.getItem(CONSENT); return v === '1' ? 'yes' : v === '0' ? 'no' : null; } catch (e) { return null; } }   // null = never asked
+W.AI = { ask: ask, consent: consent, setConsent: setConsent, state: state };
 
 /* owner diagnostic: which providers have a key, and does one actually answer? Sends one tiny harmless prompt. */
 W.aiSelfTest = function () {
