@@ -115,6 +115,7 @@
   async function currentSid() {
   var live = typeof liveGet === 'function' ? liveGet() : null;
 
+  if (W._rosterPick) return W._rosterPick;
   if (live && live.id) return live.id;
   if (W._rosterSid) return W._rosterSid;
 

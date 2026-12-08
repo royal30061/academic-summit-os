@@ -183,8 +183,8 @@ function mountAcct() {
   if (!sid || !c) { box.innerHTML = '<div class="lu-h">Session accounting</div><div class="lu-s">Open a class to see everyone accounted for.</div><button class="lu-btn" style="margin-top:10px" onclick="go(\'records\')">Class records and exam eligibility</button>'; return; }
   box.innerHTML = acctHtml(ACCT && ACCT.session_id === sid ? ACCT : null);
   Promise.resolve(c.rpc('attendance_breakdown', { p_session: sid })).then(function (r) {
-    if (!r || r.error) { box.innerHTML = '<div class="lu-h">Session accounting</div><div class="lu-s">Needs the latest database update (sql/24).</div><button class="lu-btn" style="margin-top:10px" onclick="go(\'records\')">Class records and exam eligibility</button>'; return; }
-    ACCT = r.data || {}; box.innerHTML = acctHtml(ACCT);
+    if (!r || r.error || !r.data) { box.innerHTML = '<div class="lu-h">Session accounting</div><div class="lu-s">Needs the latest database update (sql/24).</div><button class="lu-btn" style="margin-top:10px" onclick="go(\'records\')">Class records and exam eligibility</button>'; return; }
+    ACCT = r.data; box.innerHTML = acctHtml(ACCT);
   }, function () {});
 }
 function OUT(r) { return (r.category === 'ble_verified' || r.category === 'gps_in_range') ? 'Within range' : (CAT[r.category] || r.category); }
@@ -214,13 +214,92 @@ W.luTest = function () {
   Promise.resolve(c.rpc('set_session_test', { p_id: sid, p_on: true })).then(function (r) { if (r.error) return toast(r.error.message, 'error'); toast('Marked as a test class.'); });
 };
 
+
+/* =====================================================================================
+   3b. "YOUR CLASSES": every class the lecturer ran, at the top of the Roster tab
+   ===================================================================================== */
+var CLS = null, CLS_SHOW = 6, DEL_ON = null, DEL_AT = 0;
+var EFFECT = 'This class counts toward exam eligibility. Cancelling it or deleting it removes it from every student\u2019s total, so their percentages change. Exam lists you already saved do not change.';
+function classDate(iso) { try { var d = new Date(iso); return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + ' \u00b7 ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+function delAllowed(cb) {
+  if (DEL_ON !== null && Date.now() - DEL_AT < 30000) return cb(DEL_ON);
+  var c = client(); if (!c) return cb(false);
+  Promise.resolve(c.rpc('lecturer_delete_on')).then(function (r) { DEL_ON = !!(r && !r.error && r.data === true); DEL_AT = Date.now(); cb(DEL_ON); }, function () { cb(false); });
+}
+function classesHtml() {
+  if (!CLS) return '<div class="lu-h">Your classes</div><div class="lu-s">Loading...</div>';
+  var pick = W._rosterPick, list = CLS.rows, shown = list.slice(0, CLS_SHOW);
+  var h = '<div class="lu-h">Your classes</div><p class="lu-s" style="margin:4px 0 6px">Every class you have run. Tap one to see who was present. Cancelled and test classes do not count toward exam eligibility.</p>';
+  if (pick) h += '<button class="lu-btn" style="margin:6px 0" onclick="luBackToLatest()">Back to the latest class</button>';
+  if (!list.length) return h + '<div class="lu-s" style="margin-top:8px">No classes yet. Start a class on the Attendance tab and it will appear here.</div>';
+  h += shown.map(function (c) {
+    var viewing = pick === c.id, tags = (c.cancelled_at ? '<span class="lu-pill lu-warn">Cancelled</span> ' : '') + (c.is_test ? '<span class="lu-pill lu-idle">Test</span> ' : '') + (viewing ? '<span class="lu-pill lu-live">Viewing</span>' : '');
+    return '<div class="lu-row" style="align-items:flex-start;flex-wrap:wrap"><div style="min-width:0;flex:1"><b>' + E(c.course || 'Class') + (c.class_level ? ' \u00b7 ' + E(String(c.class_level).replace(/\D/g, '')) + ' level' : '') + '</b>' +
+      '<div class="lu-s">' + E(classDate(c.created_at)) + (c.topic && c.topic !== 'Class Session' ? ' \u00b7 ' + E(c.topic) : '') + '</div>' + (tags ? '<div style="margin-top:4px">' + tags + '</div>' : '') + '</div>' +
+      '<div style="text-align:right"><b>' + (c.present == null ? '' : c.present) + '</b><div class="lu-s">' + (c.present == null ? '' : 'present') + '</div></div>' +
+      '<div style="display:flex;gap:6px;width:100%;margin-top:6px"><button class="lu-btn" style="min-height:38px" onclick="luOpenClass(\'' + E(c.id) + '\')">Open</button>' +
+      (c.cancelled_at ? '<button class="lu-btn" style="min-height:38px" onclick="luRestoreClass(\'' + E(c.id) + '\')">Restore</button>' : '<button class="lu-btn" style="min-height:38px" onclick="luCancelClass(\'' + E(c.id) + '\')">Cancel</button>') +
+      (DEL_ON ? '<button class="lu-btn d" style="min-height:38px" onclick="luDeleteClass(\'' + E(c.id) + '\')">Delete</button>' : '') + '</div></div>';
+  }).join('');
+  if (list.length > CLS_SHOW) h += '<button class="lu-btn" style="margin-top:8px" onclick="luShowAll()">Show all ' + list.length + ' classes</button>';
+  return h;
+}
+function loadClasses(done) {
+  var c = client(); if (!c) return;
+  Promise.resolve(c.rpc('my_classes', { p_limit: 100 })).then(function (r) {
+    if (r && !r.error && Array.isArray(r.data)) { CLS = { rows: r.data }; return done && done(); }
+    // sql/29 not installed yet: read the table directly (no present counts)
+    return Promise.resolve(c.from('sessions').select('id,course,topic,class_level,created_at,cancelled_at,is_test').eq('lecturer_id', uid).order('created_at', { ascending: false }).limit(100)).then(function (q) {
+      var rows = (q && q.data) || []; if (q && q.error && /cancelled_at|is_test/.test(q.error.message || '')) { /* older table: nothing more to try */ }
+      CLS = { rows: rows.map(function (x) { x.present = null; return x; }) }; done && done();
+    });
+  }, function () { CLS = { rows: [] }; done && done(); });
+}
+function paintClasses() { var box = document.getElementById('lu-classes'); if (box) box.innerHTML = classesHtml(); }
+function mountClasses() {
+  if (!isLec() || curView() !== 'roster') return;
+  var m = main(); if (!m || !m.firstElementChild) return;
+  var box = document.getElementById('lu-classes');
+  if (!box) { box = document.createElement('div'); box.id = 'lu-classes'; box.className = 'lu-card'; m.firstElementChild.insertBefore(box, m.firstElementChild.firstChild); }
+  box.innerHTML = classesHtml();
+  delAllowed(function () { paintClasses(); });
+  loadClasses(paintClasses);
+}
+function refreshAfter() { CLS = null; paintClasses(); loadClasses(paintClasses); ACCT = null; mountAcct(); }
+W.luShowAll = function () { CLS_SHOW = 1000; paintClasses(); };
+W.luOpenClass = function (id) {
+  W._rosterPick = id; W._rosterSid = id; ACCT = null; paintClasses();
+  try { if (typeof W.loadRoster === 'function') W.loadRoster(); } catch (e) {}
+  setTimeout(mountAcct, 600); var t = document.getElementById('roster-body'); if (t && t.scrollIntoView) setTimeout(function () { t.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 700);
+};
+W.luBackToLatest = function () { W._rosterPick = null; W._rosterSid = null; ACCT = null; paintClasses(); try { W.loadRoster(); } catch (e) {} setTimeout(mountAcct, 600); };
+W.luCancelClass = function (id) {
+  var c = client(); if (!c) return;
+  if (!confirm(EFFECT + '\n\nCancelling keeps the record and can be undone. Continue?')) return;
+  var why = prompt('Why is this class cancelled? (kept in the audit record)'); if (why === null) return;
+  Promise.resolve(c.rpc('cancel_session', { p_id: id, p_reason: why })).then(function (r) { if (r.error) return toast(r.error.message, 'error'); toast('Class cancelled. It no longer counts toward exam eligibility.'); refreshAfter(); });
+};
+W.luRestoreClass = function (id) {
+  var c = client(); if (!c) return;
+  if (!confirm('Restore this class? It will count toward exam eligibility again.')) return;
+  Promise.resolve(c.rpc('restore_session', { p_id: id })).then(function (r) { if (r.error) return toast(/function/i.test(r.error.message) ? 'Restoring needs the latest database update (sql/29).' : r.error.message, 'error'); toast('Class restored.'); refreshAfter(); });
+};
+W.luDeleteClass = function (id) {
+  var c = client(); if (!c) return;
+  if (!confirm(EFFECT + '\n\nDeleting also destroys every attendance mark in it and cannot be undone. Cancel the class instead if you only want it not to count. Delete anyway?')) return;
+  Promise.resolve(c.rpc('delete_my_session', { p_id: id })).then(function (r) {
+    if (r.error) return toast(r.error.message, 'error');
+    toast('Class deleted.'); if (W._rosterPick === id) { W._rosterPick = null; W._rosterSid = null; try { W.loadRoster(); } catch (e) {} } refreshAfter();
+  });
+};
+
 /* ---------- wire into navigation ---------- */
 var goB = W.go;
 W.go = function (v) {
   var r = goB.apply(this, arguments);
   if (isLec()) {
     if (v === 'home') [250, 900].forEach(function (ms) { setTimeout(mountPanel, ms); });
-    if (v === 'roster') [700, 1600].forEach(function (ms) { setTimeout(mountAcct, ms); });
+    if (v === 'roster') { [700, 1600].forEach(function (ms) { setTimeout(mountAcct, ms); }); [400, 1400].forEach(function (ms) { setTimeout(mountClasses, ms); }); }
   }
   return r;
 };
