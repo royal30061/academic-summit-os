@@ -183,8 +183,8 @@ function mountAcct() {
   if (!sid || !c) { box.innerHTML = '<div class="lu-h">Session accounting</div><div class="lu-s">Open a class to see everyone accounted for.</div><button class="lu-btn" style="margin-top:10px" onclick="go(\'records\')">Class records and exam eligibility</button>'; return; }
   box.innerHTML = acctHtml(ACCT && ACCT.session_id === sid ? ACCT : null);
   Promise.resolve(c.rpc('attendance_breakdown', { p_session: sid })).then(function (r) {
-    if (!r || r.error || !r.data) { box.innerHTML = '<div class="lu-h">Session accounting</div><div class="lu-s">Needs the latest database update (sql/24).</div><button class="lu-btn" style="margin-top:10px" onclick="go(\'records\')">Class records and exam eligibility</button>'; return; }
-    ACCT = r.data; box.innerHTML = acctHtml(ACCT);
+    if (!r || r.error) { box.innerHTML = '<div class="lu-h">Session accounting</div><div class="lu-s">Needs the latest database update (sql/24).</div><button class="lu-btn" style="margin-top:10px" onclick="go(\'records\')">Class records and exam eligibility</button>'; return; }
+    ACCT = r.data || {}; box.innerHTML = acctHtml(ACCT);
   }, function () {});
 }
 function OUT(r) { return (r.category === 'ble_verified' || r.category === 'gps_in_range') ? 'Within range' : (CAT[r.category] || r.category); }
