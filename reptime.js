@@ -64,5 +64,5 @@ sb.rpc=function(name,args){
   });
 };
 var s0=W.start;
-W.start=function(){var r=s0.apply(this,arguments);setTimeout(function(){subCourses();subPersonal();},800);return r;};
+W.start=function(){var r=s0.apply(this,arguments);setTimeout(function(){subCourses();},800); /* class reps are subscribed inside subCourses(); every other student keeps NO live connection */return r;};
 })();
