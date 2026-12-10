@@ -233,13 +233,13 @@ function classesHtml() {
   if (pick) h += '<button class="lu-btn" style="margin:6px 0" onclick="luBackToLatest()">Back to the latest class</button>';
   if (!list.length) return h + '<div class="lu-s" style="margin-top:8px">No classes yet. Start a class on the Attendance tab and it will appear here.</div>';
   h += shown.map(function (c) {
-    var viewing = pick === c.id, tags = (c.cancelled_at ? '<span class="lu-pill lu-warn">Cancelled</span> ' : '') + (c.is_test ? '<span class="lu-pill lu-idle">Test</span> ' : '') + (viewing ? '<span class="lu-pill lu-live">Viewing</span>' : '');
+    var viewing = pick === c.id, tags = (c.cancelled_at ? '<span class="lu-pill lu-warn">Cancelled</span> ' : '') + (c.is_test ? '<span class="lu-pill lu-idle">Test</span> ' : '') + (viewing ? '<span class="lu-pill lu-live">Viewing</span>' : '') + (W.luMergeTag ? W.luMergeTag(c) : '');
     return '<div class="lu-row" style="align-items:flex-start;flex-wrap:wrap"><div style="min-width:0;flex:1"><b>' + E(c.course || 'Class') + (c.class_level ? ' \u00b7 ' + E(String(c.class_level).replace(/\D/g, '')) + ' level' : '') + '</b>' +
       '<div class="lu-s">' + E(classDate(c.created_at)) + (c.topic && c.topic !== 'Class Session' ? ' \u00b7 ' + E(c.topic) : '') + '</div>' + (tags ? '<div style="margin-top:4px">' + tags + '</div>' : '') + '</div>' +
       '<div style="text-align:right"><b>' + (c.present == null ? '' : c.present) + '</b><div class="lu-s">' + (c.present == null ? '' : 'present') + '</div></div>' +
       '<div style="display:flex;gap:6px;width:100%;margin-top:6px"><button class="lu-btn" style="min-height:38px" onclick="luOpenClass(\'' + E(c.id) + '\')">Open</button>' +
       (c.cancelled_at ? '<button class="lu-btn" style="min-height:38px" onclick="luRestoreClass(\'' + E(c.id) + '\')">Restore</button>' : '<button class="lu-btn" style="min-height:38px" onclick="luCancelClass(\'' + E(c.id) + '\')">Cancel</button>') +
-      (DEL_ON ? '<button class="lu-btn d" style="min-height:38px" onclick="luDeleteClass(\'' + E(c.id) + '\')">Delete</button>' : '') + '</div></div>';
+      (W.luMergeBtns ? W.luMergeBtns(c) : '') + (DEL_ON ? '<button class="lu-btn d" style="min-height:38px" onclick="luDeleteClass(\'' + E(c.id) + '\')">Delete</button>' : '') + '</div></div>';
   }).join('');
   if (list.length > CLS_SHOW) h += '<button class="lu-btn" style="margin-top:8px" onclick="luShowAll()">Show all ' + list.length + ' classes</button>';
   return h;
@@ -266,6 +266,7 @@ function mountClasses() {
   loadClasses(paintClasses);
 }
 function refreshAfter() { CLS = null; paintClasses(); loadClasses(paintClasses); ACCT = null; mountAcct(); }
+W.__asClassRows = function () { return (CLS && CLS.rows) || []; };
 W.luShowAll = function () { CLS_SHOW = 1000; paintClasses(); };
 W.luOpenClass = function (id) {
   W._rosterPick = id; W._rosterSid = id; ACCT = null; paintClasses();
