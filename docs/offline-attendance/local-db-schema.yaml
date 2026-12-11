@@ -1,0 +1,28 @@
+# Platform-neutral on-device schema. Android: Room entity. iOS: Core Data / SwiftData model. Same names, same types, same indexes.
+table: attendance_records
+columns:
+  client_uuid:  { type: text, primary_key: true, note: "v4, generated once at capture" }
+  attendee_id:  { type: text, not_null: true }
+  session_id:   { type: text, not_null: true }
+  beacon_id:    { type: text, not_null: true }
+  beacon_time:  { type: integer, not_null: true, note: "unix seconds, from the beacon" }
+  phone_time:   { type: integer, not_null: true }
+  nonce:        { type: integer, not_null: true }
+  mac:          { type: text, not_null: true }
+  spec_version: { type: integer, not_null: true, default: 1 }
+  device_hash:  { type: text }
+  state:        { type: text, not_null: true, values: [pending, syncing, confirmed, failed], default: pending }
+  synced:       { type: boolean, not_null: true, default: false }
+  attempts:     { type: integer, not_null: true, default: 0 }
+  next_at:      { type: integer, not_null: true, default: 0, note: "unix seconds; do not send before this" }
+  result_code:  { type: text }
+  result_message: { type: text }
+  mark_time:    { type: integer, note: "from the server, equals beacon_time when confirmed" }
+  created_at:   { type: integer, not_null: true }
+indexes:
+  - { name: by_state_next, columns: [state, next_at] }
+  - { name: by_session, columns: [session_id, attendee_id] }
+rules:
+  - "put() is one transaction; a crash never leaves half a record"
+  - "A row with synced = true is never sent again"
+  - "On first launch after an update, a row left in state syncing goes back to pending (the app was killed mid-send)"

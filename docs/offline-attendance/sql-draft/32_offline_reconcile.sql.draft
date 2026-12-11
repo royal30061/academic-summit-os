@@ -1,0 +1,127 @@
+-- =====================================================================
+-- DRAFT. NEVER RUN. Not in sql/ on purpose. Review, then copy to sql/32_... when you decide to build offline attendance.
+-- Server side of docs/offline-attendance: per-class beacon key + reconciliation. Additive: new tables and functions only.
+-- It does NOT change ble_mark, start_session, mark_attendance or any existing function.
+-- Assumes: sql/24..31 applied (attendance.method/geo_status, att_cohort_why, att_setting, att_num, attendance_audit), pgcrypto available as extensions.hmac.
+-- Must match docs/offline-attendance/reference/engine.mjs (reconcile). If they disagree, the reference and the .feature file win.
+-- =====================================================================
+begin;
+
+create table if not exists public.beacon_keys (
+  session_id     uuid primary key references public.sessions(id) on delete cascade,
+  key            bytea not null,
+  beacon_id      text  not null,
+  issued_to      uuid  not null,
+  window_seconds integer not null default 30,
+  open_at        timestamptz not null default now(),
+  close_at       timestamptz not null,
+  issued_at      timestamptz not null default now()
+);
+alter table public.beacon_keys enable row level security;           -- no policies: only the functions below can touch it
+
+create table if not exists public.offline_marks (
+  client_uuid  uuid primary key,
+  attendee_id  uuid not null,
+  session_id   uuid not null,
+  beacon_id    text, beacon_time bigint, phone_time bigint, nonce bigint, device_hash text,
+  status       text not null, code text not null, message text, mark_time bigint,
+  dup_of       uuid, received_at timestamptz not null default now()
+);
+alter table public.offline_marks enable row level security;
+create unique index if not exists offline_one_confirmed on public.offline_marks (session_id, attendee_id) where status = 'confirmed' and dup_of is null;
+
+-- lecturer (owner) or an authorised rep (sql/30) gets the class key, while online
+create or replace function public.issue_beacon_key(p_session uuid, p_minutes integer default 180)
+returns jsonb language plpgsql security definer set search_path to 'public' as $function$
+declare s public.sessions; k public.beacon_keys; v_close timestamptz := now() + make_interval(mins => least(greatest(coalesce(p_minutes, 180), 10), 360));
+begin
+  if auth.uid() is null then raise exception 'Not logged in'; end if;
+  select * into s from public.sessions where id = p_session and cancelled_at is null;
+  if not found then raise exception 'Class not found'; end if;
+  if s.lecturer_id <> auth.uid() and not public.att_rep_allowed(p_session) then raise exception 'Only your lecturer, or a class rep they allowed, can start offline check-in.'; end if;
+  insert into public.beacon_keys (session_id, key, beacon_id, issued_to, close_at)
+    values (p_session, extensions.gen_random_bytes(32), auth.uid()::text, auth.uid(), v_close)
+    on conflict (session_id) do update set close_at = greatest(public.beacon_keys.close_at, excluded.close_at)
+    returning * into k;
+  insert into public.attendance_audit (session_id, actor_id, action) values (p_session, auth.uid(), 'beacon_key_issued');
+  return jsonb_build_object('key', encode(k.key, 'base64'), 'beacon_id', k.beacon_id, 'window_seconds', k.window_seconds,
+                            'open_at', extract(epoch from k.open_at)::bigint, 'close_at', extract(epoch from k.close_at)::bigint);
+end $function$;
+
+create or replace function public.att_beacon_mac(p_key bytea, p_session uuid, p_beacon text, p_time bigint, p_nonce bigint)
+returns text language sql immutable security definer set search_path to 'public' as
+$$ select substr(encode(extensions.hmac(convert_to('1|' || p_session::text || '|' || p_beacon || '|' || p_time::text || '|' || p_nonce::text, 'utf8'), p_key, 'sha256'), 'hex'), 1, 16) $$;
+
+-- one record -> one final result. Same order as RECORD-AND-RECONCILE.md.
+create or replace function public.reconcile_one(w jsonb)
+returns jsonb language plpgsql security definer set search_path to 'public' as $function$
+declare
+  v_uid uuid := auth.uid(); v_now bigint := extract(epoch from now())::bigint; tol constant integer := 120; grace constant integer := 86400; win integer;
+  k public.beacon_keys; s public.sessions; prior public.offline_marks; same public.offline_marks; why text;
+  v_cu uuid; v_att uuid; v_ses uuid; v_bt bigint; v_pt bigint; v_n bigint; v_dev text;
+begin
+  if v_uid is null then raise exception 'Not logged in'; end if;
+  begin
+    v_cu := (w->>'client_uuid')::uuid; v_att := (w->>'attendee_id')::uuid; v_ses := (w->>'session_id')::uuid;
+    v_bt := (w->>'beacon_time')::bigint; v_pt := (w->>'phone_time')::bigint; v_n := (w->>'nonce')::bigint; v_dev := nullif(w->>'device_hash', '');
+  exception when others then return jsonb_build_object('client_uuid', w->>'client_uuid', 'status', 'rejected', 'code', 'bad_record', 'message', 'This record is incomplete.'); end;
+  if coalesce((w->>'v')::int, 0) <> 1 then return jsonb_build_object('client_uuid', v_cu, 'status', 'rejected', 'code', 'bad_version', 'message', 'Update the app and try again.'); end if;
+  if v_att <> v_uid then return jsonb_build_object('client_uuid', v_cu, 'status', 'rejected', 'code', 'bad_record', 'message', 'This record belongs to a different account.'); end if;
+
+  select * into prior from public.offline_marks where client_uuid = v_cu;
+  if found then return jsonb_build_object('client_uuid', v_cu, 'status', case when prior.status = 'confirmed' then 'duplicate' else prior.status end, 'code', prior.code, 'message', prior.message, 'mark_time', prior.mark_time); end if;
+
+  select * into s from public.sessions where id = v_ses; select * into k from public.beacon_keys where session_id = v_ses;
+  if s.id is null or k.session_id is null then why := 'no_session|That class could not be found.';
+  elsif s.cancelled_at is not null then why := 'cancelled|This class was cancelled.';
+  elsif public.att_beacon_mac(k.key, v_ses, w->>'beacon_id', v_bt, v_n) is distinct from (w->>'mac') then why := 'bad_signature|The check-in signal could not be verified.';
+  elsif v_n <> floor(v_bt::numeric / k.window_seconds) then why := 'stale_nonce|The check-in signal does not match its time.';
+  elsif abs(v_bt - v_pt) > tol then why := 'clock_mismatch|Your phone clock is wrong. Set it to automatic time and check in again.';
+  elsif v_bt > v_now + tol then why := 'future_time|The check-in time is in the future.';
+  elsif v_bt < extract(epoch from k.open_at) or v_bt > extract(epoch from k.close_at) then why := 'outside_session|This check-in was outside the class time.';
+  elsif v_now > extract(epoch from k.close_at) + grace then why := 'session_locked|This class is locked. Ask your lecturer to add you.';
+  end if;
+  if why is null then why := (select 'not_eligible|' || x from (select public.att_cohort_why(v_uid, s.lecturer_id, s.class_level) as x) q where x is not null); end if;
+  if why is null then
+    select * into same from public.offline_marks where session_id = v_ses and attendee_id = v_uid and status = 'confirmed' and dup_of is null;
+    if found then
+      insert into public.offline_marks values (v_cu, v_uid, v_ses, w->>'beacon_id', v_bt, v_pt, v_n, v_dev, 'confirmed', 'already_marked', 'You were already counted for this class.', same.mark_time, same.client_uuid);
+      return jsonb_build_object('client_uuid', v_cu, 'status', 'duplicate', 'code', 'already_marked', 'message', 'You were already counted for this class.', 'mark_time', same.mark_time);
+    end if;
+    if v_dev is not null and exists (select 1 from public.offline_marks where session_id = v_ses and device_hash = v_dev and attendee_id <> v_uid and status = 'confirmed') then
+      why := 'device_reuse|This phone already checked in another student for this class.';
+    end if;
+  end if;
+  if why is not null then
+    insert into public.offline_marks values (v_cu, v_uid, v_ses, w->>'beacon_id', v_bt, v_pt, v_n, v_dev, 'rejected', split_part(why, '|', 1), split_part(why, '|', 2), null, null);
+    return jsonb_build_object('client_uuid', v_cu, 'status', 'rejected', 'code', split_part(why, '|', 1), 'message', split_part(why, '|', 2));
+  end if;
+
+  -- the real attendance row: the mark time is the BEACON time. Same table, same method as live Bluetooth, so exports and eligibility need no change.
+  insert into public.attendance (session_id, student_id, device_hash, in_range, lecturer_id, course_code, class_level, method, marked_at)
+    values (v_ses, v_uid, v_dev, null, s.lecturer_id, upper(regexp_replace(coalesce(s.course, ''), '\s', '', 'g')), s.class_level, 'ble', to_timestamp(v_bt))
+    on conflict do nothing;
+  insert into public.offline_marks values (v_cu, v_uid, v_ses, w->>'beacon_id', v_bt, v_pt, v_n, v_dev, 'confirmed', 'ok', 'Checked in.', v_bt, null);
+  return jsonb_build_object('client_uuid', v_cu, 'status', 'confirmed', 'code', 'ok', 'message', 'Checked in.', 'mark_time', v_bt);
+end $function$;
+
+create or replace function public.reconcile_attendance(p_records jsonb)
+returns jsonb language plpgsql security definer set search_path to 'public' as $function$
+declare r jsonb; out jsonb := '[]'::jsonb;
+begin
+  if auth.uid() is null then raise exception 'Not logged in'; end if;
+  if jsonb_typeof(p_records) <> 'array' or jsonb_array_length(p_records) > 50 then raise exception 'Send between 1 and 50 records.'; end if;
+  for r in select * from jsonb_array_elements(p_records) loop out := out || jsonb_build_array(public.reconcile_one(r)); end loop;
+  return jsonb_build_object('results', out);
+end $function$;
+
+revoke execute on function public.issue_beacon_key(uuid, integer), public.reconcile_one(jsonb), public.reconcile_attendance(jsonb), public.att_beacon_mac(bytea, uuid, text, bigint, bigint) from public, anon;
+grant  execute on function public.issue_beacon_key(uuid, integer), public.reconcile_attendance(jsonb) to authenticated;
+commit;
+notify pgrst, 'reload schema';
+
+-- Known gaps in this draft (fix before use):
+--  * the 24h grace and 120s tolerance are constants here; move them to app_settings like the other rules.
+--  * not run, not load-tested; check that extensions.hmac / gen_random_bytes exist in your project (pgcrypto), and that attendance has a marked_at column of type timestamptz.
+--  * attendance_audit.action may have a CHECK constraint that rejects 'beacon_key_issued'; if so add it.
+-- Undo: drop function public.reconcile_attendance(jsonb), public.reconcile_one(jsonb), public.att_beacon_mac(bytea,uuid,text,bigint,bigint), public.issue_beacon_key(uuid,integer); drop table public.offline_marks, public.beacon_keys;

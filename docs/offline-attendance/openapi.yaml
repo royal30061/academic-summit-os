@@ -1,0 +1,66 @@
+openapi: 3.0.3
+info:
+  title: Academic Summit offline attendance
+  version: "1.0.0"
+  description: >
+    Platform-neutral API for Android and iOS. Served by Supabase PostgREST as RPC functions.
+    DRAFT: the server functions in sql-draft/ have not been run.
+servers:
+  - url: https://YOUR-PROJECT.supabase.co
+security:
+  - bearer: []
+paths:
+  /rest/v1/rpc/issue_beacon_key:
+    post:
+      summary: The lecturer's or authorised rep's phone gets the class key (online, before going offline)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [p_session], properties: { p_session: { type: string, format: uuid } } } } }
+      responses:
+        "200": { description: Key issued, content: { application/json: { schema: { $ref: "#/components/schemas/BeaconKey" } } } }
+        "400": { description: Not your class, or delegation is off, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /rest/v1/rpc/reconcile_attendance:
+    post:
+      summary: Send up to 50 queued records. Each gets its own final result.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [p_records], properties: { p_records: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/WireRecord" } } } } } }
+      responses:
+        "200": { description: One result per record, in order, content: { application/json: { schema: { type: object, properties: { results: { type: array, items: { $ref: "#/components/schemas/Result" } } } } } } }
+        "401": { description: Not logged in }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    WireRecord:
+      type: object
+      required: [v, client_uuid, attendee_id, session_id, beacon_id, beacon_time, phone_time, nonce, mac]
+      properties:
+        v: { type: integer, enum: [1] }
+        client_uuid: { type: string, format: uuid }
+        attendee_id: { type: string, format: uuid }
+        session_id: { type: string, format: uuid }
+        beacon_id: { type: string }
+        beacon_time: { type: integer, description: unix seconds from the beacon }
+        phone_time: { type: integer, description: unix seconds from the student's phone, only compared, never stored as the mark time }
+        nonce: { type: integer }
+        mac: { type: string, minLength: 16, maxLength: 16 }
+        device_hash: { type: string, nullable: true }
+    Result:
+      type: object
+      required: [client_uuid, status, code, message]
+      properties:
+        client_uuid: { type: string, format: uuid }
+        status: { type: string, enum: [confirmed, duplicate, rejected] }
+        code: { type: string, enum: [ok, already_marked, bad_version, bad_record, no_session, cancelled, bad_signature, stale_nonce, clock_mismatch, future_time, outside_session, session_locked, not_eligible, device_reuse] }
+        message: { type: string, description: plain wording to show the student }
+        mark_time: { type: integer, nullable: true }
+    BeaconKey:
+      type: object
+      properties:
+        key: { type: string, description: base64, 32 bytes }
+        beacon_id: { type: string }
+        window_seconds: { type: integer, example: 30 }
+        open_at: { type: integer }
+        close_at: { type: integer }
+    Error: { type: object, properties: { message: { type: string } } }

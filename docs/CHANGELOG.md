@@ -1,5 +1,10 @@
 # Changelog
 
+## Offline attendance specification (v18)
+- **Docs and tests only; no app behaviour changes.** `docs/offline-attendance/` holds the architecture contract, record and reconciliation rules, OpenAPI spec, on-device schema, design tokens, store-account checklist, and a draft server migration that has never been run (kept out of `sql/`).
+- **18 acceptance scenarios** run against a reference engine (`node docs/offline-attendance/reference/run.mjs`, also in `node tests/run.js`). Android and iOS ports must pass the same ones.
+- Touches attendance tables or functions: no.
+
 ## Zuma talks (v17)
 - **Zuma explains the screen you are on.** Opening the ? now starts with a speech bubble that types out a plain-words explanation using the student's real data: on Study, which course comes first and why (due revisions, a practice in progress, weak spots, missing notes) and this week's minutes; on a course page, what the current tab is for; on Results, the real CGPA or what to upload; on Attend, the real rules.
 - **Start it for me.** One button runs the next step (opens the course and the learning cycle) so the student does not have to hunt.

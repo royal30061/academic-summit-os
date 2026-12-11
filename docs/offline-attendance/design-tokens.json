@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "note": "Shared by Android (Compose theme) and iOS (SwiftUI). No emoji: state is colour plus label.",
+  "color": {
+    "light": { "bg": "#f8fafc", "card": "#ffffff", "text": "#0f172a", "muted": "#475569", "border": "#e2e8f0" },
+    "dark":  { "bg": "#021812", "card": "#07271d", "text": "#e7fff5", "muted": "#8fb8a9", "border": "#0d3f2e" },
+    "brand": { "primary": "#059669", "primaryAlt": "#10b981" }
+  },
+  "state": {
+    "confirmed": { "label": "Checked in",                  "fg": "#047857", "bg": "#d1fae5", "darkFg": "#6ee7b7", "darkBg": "#064e3b", "icon": "check-circle" },
+    "pending":   { "label": "Checked in - pending sync",   "fg": "#b45309", "bg": "#fef3c7", "darkFg": "#fcd34d", "darkBg": "#451a03", "icon": "clock" },
+    "syncing":   { "label": "Syncing",                     "fg": "#0369a1", "bg": "#e0f2fe", "darkFg": "#7dd3fc", "darkBg": "#082f49", "icon": "refresh" },
+    "failed":    { "label": "Not counted",                 "fg": "#b91c1c", "bg": "#fee2e2", "darkFg": "#fca5a5", "darkBg": "#450a0a", "icon": "alert-circle" }
+  },
+  "type": { "family": "Plus Jakarta Sans, system-ui", "body": 14, "small": 12, "title": 20, "hero": 24, "lineHeight": 1.5, "minTapTarget": 44 },
+  "space": { "xs": 4, "sm": 8, "md": 12, "lg": 16, "xl": 24 },
+  "radius": { "card": 18, "button": 14, "pill": 999 },
+  "motion": { "reduceMotion": "disable bobbing and typing effects" }
+}
