@@ -1148,6 +1148,13 @@
       if (c.recall && c.recall.status === 'active') return { course: key, what: 'Active Recall in progress (' + c.recall.results.filter(Boolean).length + '/' + c.recall.questions.length + ')' };
     } catch (e) {} return null;
   };
+  LF.courseInfo = function (course) {   /* v8: read-only summary for the Study Hub (started?, sections done, revision count and average score) */
+    try {
+      var key = findKey(course), st = store(), c = key && st.courses[key]; if (!c) return { started: false, sections: 0, revisions: 0, avg: null };
+      var p = c.plan || blankPlan(), revs = st.revisions.filter(function (r) { return ck(r.course) === ck(key); }), sc = revs.filter(function (r) { return typeof r.last_score === 'number'; });
+      return { started: !!(c.quiz || c.recall || c.report || Object.keys(p.completion || {}).length || Object.keys(p.reading || {}).length), sections: Object.keys(p.completion || {}).length, revisions: revs.length, avg: sc.length ? Math.round(sc.reduce(function (a, r) { return a + r.last_score; }, 0) / sc.length) : null };
+    } catch (e) { return { started: false, sections: 0, revisions: 0, avg: null }; }
+  };
   LF.api = { segment: segment, sentences: sentences, extractConcepts: extractConcepts, buildMCQ: buildMCQ, buildRecall: buildRecall, tierOf: tierOf, scoreQuiz: scoreQuiz, buildReport: buildReport, userId: userId, findKey: findKey };
   W.__asLearnFlowTest = LF.api;
   W.LF = LF;

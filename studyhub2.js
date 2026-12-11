@@ -1,4 +1,6 @@
-/* Academic Summit - studyhub2.js v6 (unified Study Hub). v6: Practice gateway launches distinct learnflow modes (recall/quiz/plan/resume), shows due revisions.
+/* Academic Summit - studyhub2.js v8 (unified Study Hub). v8: Hub Home = one "do this now" action + this-week snapshot + courses ranked by what needs attention and why (the four equal tiles are gone);
+   course page = status strip + one next-step button + tabs Learn / Notes / Plan / Progress; Learn opens the learnflow cycle and returns to the course; the in-hub quick review now has its screen;
+   the PDF button uses the Notes tab picker instead of the old Materials screen. Timetable, timed session and course editing stay one tap away under More. Earlier: v6: Practice gateway launches distinct learnflow modes (recall/quiz/plan/resume), shows due revisions.
    v4.1  (unified Study Hub)
    v4.1: "Add or edit courses" opens the classic Courses tab directly (it used to try the Academics screen, which crashed for some accounts).
    v4: the hub now does the work itself. Each course has four working panels - Notes (paste/save), Practice (review due questions or
@@ -20,15 +22,11 @@
 (function () {
 'use strict';
 var W = window;
-if (W.__asHub2) return; W.__asHub2 = '4.1';
+if (W.__asHub2) return; W.__asHub2 = '8';
 
-var S = { screen: 'home', fn: 'materials', code: null, classic: false };
-var FN = {
-  materials: { t: 'My materials', d: 'PDFs, notes and saved topics', ic: 'library' },
-  practice:  { t: 'Practice', d: 'Recall, questions and reviews', ic: 'target' },
-  plan:      { t: 'Study plan', d: 'Daily targets and revision', ic: 'calendar' },
-  progress:  { t: 'My progress', d: 'Mastery and weak areas', ic: 'chart' }
-};
+var S = { screen: 'home', fn: 'learn', code: null, classic: false };
+var TABS = { learn: 'Learn', notes: 'Notes', plan: 'Plan', progress: 'Progress' };
+var ALIAS = { materials: 'notes', practice: 'learn' };   /* old names still work */
 
 /* ---------- small helpers ---------- */
 function E(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -129,68 +127,75 @@ function pct(a, b) { return b ? Math.round(100 * a / b) : 0; }
     '.sx-segs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px;border-radius:1rem;background:var(--sub);border:1px solid var(--bd)}',
     '.sx-seg{padding:9px 2px;border-radius:.75rem;font-weight:700;font-size:.74rem;color:var(--mut);text-align:center;-webkit-tap-highlight-color:transparent}',
     '.sx-seg.on{color:#fff;background:linear-gradient(135deg,#059669,#10b981 55%,#06b6d4);box-shadow:0 6px 16px -8px rgba(16,185,129,.6)}',
+    '.sx-pill.warn{color:#b45309;background:rgba(245,158,11,.14);border-color:rgba(245,158,11,.4)}',
+    'html.dark .sx-pill.warn{color:#fcd34d}',
     '@media (prefers-reduced-motion:reduce){.sx-tile,.sx-row{transition:none}}'
   ].join('\n');
   document.head.appendChild(st);
 })();
 
 /* ---------- screens ---------- */
-function last() {
-  var st = shState(), l = (st.log || []).filter(function (e) { return e && e.course; }).slice(-1)[0], cs = courses(), c = null;
-  if (l) c = cs.filter(function (x) { return x.key === ck(l.course); })[0] || null;
-  if (!c) c = cs[0] || null;
-  return { c: c, topic: l && l.topic };
+/* ---------- what needs attention: ONE model used by Hub Home, the course rows and the course page ---------- */
+function info(c) {
+  var s = stats(c), mf = matFor(c), has = !!(mf.val && (mf.val.text || mf.val.words)), key = mf.key || c.key, lfDue = 0, resume = null, lf = null;
+  try { if (W.LF) { if (W.LF.dueCount) lfDue = W.LF.dueCount(key) || 0; if (W.LF.resumeInfo) resume = W.LF.resumeInfo(key); if (W.LF.courseInfo) lf = W.LF.courseInfo(key); } } catch (e) {}
+  var due = lfDue + s.due, started = !!(s.total || s.minutes || (lf && lf.started));
+  var o = { c: c, s: s, has: has, key: key, lfDue: lfDue, cardDue: s.due, due: due, resume: resume, lf: lf, started: started, words: mf.val ? (mf.val.words || 0) : 0 };
+  if (due) { o.score = 100 + Math.min(due, 50); o.tag = due + ' due'; o.tone = 'warn'; o.act = 'review'; o.why = due + (due === 1 ? ' revision is' : ' revisions are') + ' due. Reviewing now keeps what you learned.'; o.cta = 'Review ' + due + ' due ' + (due === 1 ? 'item' : 'items'); }
+  else if (resume) { o.score = 90; o.tag = 'Resume'; o.tone = 'warn'; o.act = 'resume'; o.why = resume.what + '.'; o.cta = 'Resume: ' + resume.what; }
+  else if (s.weak.length) { o.score = 70; o.tag = 'Weak spots'; o.tone = 'warn'; o.act = 'start'; o.why = s.weak.length + (s.weak.length === 1 ? ' concept' : ' concepts') + ' you keep missing.'; o.cta = 'Practise your weak spots'; }
+  else if (has && !started) { o.score = 60; o.tag = 'Start'; o.tone = 'ok'; o.act = 'start'; o.why = 'Notes are saved but you have not practised yet.'; o.cta = 'Start your first practice'; }
+  else if (!has) { o.score = 45; o.tag = 'Add notes'; o.tone = 'ok'; o.act = 'notes'; o.why = 'No notes yet. Add notes or a PDF and the app builds your practice from them.'; o.cta = 'Add notes'; }
+  else { o.score = 10; o.tag = 'On track'; o.tone = 'ok'; o.act = 'start'; o.why = lf && lf.avg != null ? 'Average revision score ' + lf.avg + '%.' : (s.total ? 'Recall ' + pct(s.recalled, s.total) + '%.' : 'Nothing is due right now.'); o.cta = 'Practise this course'; }
+  return o;
+}
+function ranked() { return courses().map(info).sort(function (a, b) { return b.score - a.score || (a.c.code < b.c.code ? -1 : 1); }); }
+function weekMinutes() {
+  var t = new Date(); t.setDate(t.getDate() - 6); var from = t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2), m = 0;
+  try { (shState().log || []).forEach(function (e) { if (e && e.status === 'done' && String(e.date || '') >= from) m += (e.focused || 0); }); } catch (e) {}
+  return Math.round(m);
 }
 function streakChip() {
   var n = 0; try { n = (U.study && U.study.streak && U.study.streak.count) || 0; } catch (e) {}
   return n > 0 ? '<span class="sx-pill">' + svg('flame', 'sx-i-s') + n + ' day streak</span>' : '';
 }
+function pill(o) { return '<span class="sx-pill' + (o.tone === 'warn' ? ' warn' : '') + '">' + E(o.tag) + '</span>'; }
+
+/* ---------- Level 1: Hub Home ---------- */
 function home() {
-  var cs = courses(), L = last(), body = '';
-  var hero;
-  if (L.c) {
-    var s = stats(L.c), prog = s.total ? pct(s.mastered, s.total) : (s.topics ? pct(s.tdone, s.topics) : null);
-    var line = s.total ? (s.recalled + ' of ' + s.total + ' questions recalled') : (s.words ? 'Material saved. Recall not started.' : 'No material yet. Add notes to begin.');
+  var rk = ranked(), top = rk[0], hero, need = rk.filter(function (o) { return o.score >= 40; }).length, dueAll = rk.reduce(function (a, o) { return a + o.due; }, 0);
+  if (top) {
+    var urgent = top.score >= 40;
     hero = '<div class="sx-hero"><div>' +
-      '<div class="flex items-center justify-between"><span class="sx-mono">Continue learning</span><span class="sx-mono" style="color:var(--sx-g)">' + E(L.c.code) + '</span></div>' +
-      '<div class="mt-2" style="font-weight:800;font-size:1.3rem;line-height:1.2;letter-spacing:-.015em;color:var(--tx)">' + E(ttl(L.c) || L.c.code) + '</div>' +
-      '<div class="sx-sub mt-1">' + E(L.topic ? 'Last topic: ' + L.topic : line) + '</div>' +
-      (prog !== null ? '<div class="sx-bar mt-4"><i style="width:' + Math.max(4, prog) + '%"></i></div><div class="sx-mono mt-2">' + prog + '% mastered</div>' : '<div class="mt-4"></div>') +
-      '<button class="sx-cta sx-dark mt-3" onclick="sxResume(\'' + E(L.c.key) + '\')"><span>Resume study</span>' + svg('arrow') + '</button></div></div>';
+      '<div class="flex items-center justify-between"><span class="sx-mono">' + (urgent ? 'Do this now' : 'You are on track') + '</span><span class="sx-mono" style="color:var(--sx-g)">' + E(top.c.code) + '</span></div>' +
+      '<div class="mt-2" style="font-weight:800;font-size:1.3rem;line-height:1.2;letter-spacing:-.015em;color:var(--tx)">' + E(urgent ? top.cta : 'Nothing is urgent. A short practice keeps it fresh.') + '</div>' +
+      '<div class="sx-sub mt-1">' + E((ttl(top.c) ? ttl(top.c) + '. ' : '') + (urgent ? top.why : 'Pick any course below, or practise ' + top.c.code + '.')) + '</div>' +
+      '<button class="sx-cta sx-dark mt-4" onclick="sxDo(\'' + E(top.c.key) + '\',\'' + (urgent ? top.act : 'start') + '\')"><span>' + E(urgent ? top.cta : 'Practise ' + top.c.code) + '</span>' + svg('arrow') + '</button></div></div>';
   } else {
     hero = '<div class="sx-hero"><div><span class="sx-mono">Get started</span>' +
       '<div class="mt-2" style="font-weight:800;font-size:1.25rem;line-height:1.2;color:var(--tx)">Add your courses to begin</div>' +
-      '<div class="sx-sub mt-1">Your registered courses appear here once added.</div>' +
+      '<div class="sx-sub mt-1">Your registered courses appear here once added. Then add notes and the app tells you what to do each day.</div>' +
       '<button class="sx-cta mt-4" onclick="sxCourses()"><span>Add courses</span>' + svg('plus') + '</button></div></div>';
   }
-  var tiles = Object.keys(FN).map(function (k) {
-    var f = FN[k];
-    return '<button class="sx-tile" onclick="sxPick(\'' + k + '\')"><span class="sx-chip">' + svg(f.ic) + '</span><span><span class="sx-t block">' + f.t + '</span><span class="sx-sub block mt-0.5">' + f.d + '</span></span></button>';
+  var snap = rk.length ? '<div class="grid grid-cols-3 gap-2">' +
+    '<div class="sx-stat"><div class="sx-mono">Due now</div><div class="sx-n mt-1">' + dueAll + '</div></div>' +
+    '<div class="sx-stat"><div class="sx-mono">This week</div><div class="sx-n mt-1">' + weekMinutes() + '<span class="sx-sub" style="font-size:.7rem;font-weight:600"> min</span></div></div>' +
+    '<div class="sx-stat"><div class="sx-mono">Need you</div><div class="sx-n mt-1">' + need + '</div></div></div>' : '';
+  var rows = rk.map(function (o) {
+    return '<button class="sx-row" onclick="sxOpen(\'' + E(o.c.key) + '\')"><span class="flex-1 min-w-0"><span class="flex items-center gap-2"><span class="sx-code">' + E(o.c.code) + '</span>' + pill(o) + '</span>' +
+      '<span class="block truncate mt-0.5" style="font-size:.85rem;font-weight:600;color:var(--tx)">' + E(ttl(o.c) || 'Course added manually') + '</span>' +
+      '<span class="sx-sub block" style="font-size:.74rem">' + E(o.why) + '</span></span><span style="color:var(--mut)">' + svg('arrow', 'sx-i-s') + '</span></button>';
   }).join('');
   return '<div class="sx max-w-md mx-auto space-y-4 pb-28">' +
-    '<div class="flex items-start justify-between gap-3 pt-1"><div><div class="sx-mono">Academic Summit</div><h1 class="sx-h1 mt-1">Study Hub</h1><div class="sx-sub mt-1">Your personal academic learning environment</div></div><div class="pt-1">' + streakChip() + '</div></div>' +
-    hero + '<div class="grid grid-cols-2 gap-3">' + tiles + '</div>' +
-    (cs.length ? '<button class="sx-ghost" onclick="sxCourses()">' + svg('edit', 'sx-i-s') + 'Add or edit courses</button>' : '') + '</div>';
+    '<div class="flex items-start justify-between gap-3 pt-1"><div><div class="sx-mono">Academic Summit</div><h1 class="sx-h1 mt-1">Study</h1><div class="sx-sub mt-1">What to do next, and why</div></div><div class="pt-1">' + streakChip() + '</div></div>' +
+    hero + snap + (rows ? '<div><div class="sx-mono mb-2">Your courses</div><div class="space-y-2.5">' + rows + '</div></div>' : '') +
+    '<div><div class="sx-mono mb-2">More</div><div class="space-y-2">' +
+      more('Timetable and campus', 'Your weekly lectures and campus events', 'sxClassicTab(\'timetable\')', 'calendar') +
+      more('Timed study session', 'Focus timer for one course and topic', 'sxClassicTab(\'today\')', 'flame') +
+      more('Add or edit courses', 'Registered courses and units', 'sxCourses()', 'edit') + '</div></div></div>';
 }
-function rowStatus(k, c) {
-  var s = stats(c);
-  if (k === 'materials') return s.words ? s.words.toLocaleString() + ' words saved' : 'No material yet';
-  if (k === 'practice') return s.due ? s.due + ' due now' : (s.total ? s.total + ' questions in review' : 'No questions yet');
-  if (k === 'plan') return s.topics ? s.tdone + ' of ' + s.topics + ' topics done' : 'No topics yet';
-  return s.total ? 'Recall ' + pct(s.recalled, s.total) + '%' : (s.minutes ? s.minutes + ' min studied' : 'Not started');
-}
-function list() {
-  var f = FN[S.fn], cs = courses();
-  var rows = cs.map(function (c) {
-    return '<button class="sx-row" onclick="sxOpen(\'' + E(c.key) + '\')"><span class="sx-chip" style="width:44px;height:44px">' + svg(f.ic) + '</span>' +
-      '<span class="flex-1 min-w-0"><span class="sx-code block">' + E(c.code) + '</span><span class="block truncate" style="font-size:.85rem;font-weight:600;color:var(--tx)">' + E(ttl(c) || 'Course added manually') + '</span>' +
-      '<span class="sx-sub block" style="font-size:.74rem">' + E(rowStatus(S.fn, c)) + '</span></span><span style="color:var(--mut)">' + svg('arrow', 'sx-i-s') + '</span></button>';
-  }).join('');
-  return '<div class="sx max-w-md mx-auto space-y-4 pb-28">' +
-    '<button class="sx-back" onclick="sxHome()">' + svg('back', 'sx-i-s') + 'Study Hub</button>' +
-    '<div><div class="sx-mono">Choose a course</div><h1 class="sx-h1 mt-1">' + f.t + '</h1><div class="sx-sub mt-1">' + f.d + '</div></div>' +
-    (rows ? '<div class="space-y-2.5">' + rows + '</div>' : '<div class="sx-sec"><div class="sx-t">No courses yet</div><div class="sx-sub mt-1">Add the courses you are taking this semester and they will appear here.</div></div>') +
-    '<button class="sx-ghost" onclick="sxCourses()">' + svg('plus', 'sx-i-s') + 'Add or edit courses</button></div>';
+function more(t, d, js, ic) {
+  return '<button class="sx-row" style="padding:12px" onclick="' + js + '"><span class="sx-chip" style="width:36px;height:36px">' + svg(ic, 'sx-i-s') + '</span><span class="flex-1 min-w-0"><span class="sx-t block" style="font-size:.9rem">' + t + '</span><span class="sx-sub block" style="font-size:.72rem">' + d + '</span></span><span style="color:var(--mut)">' + svg('arrow', 'sx-i-s') + '</span></button>';
 }
 function meter(label, hint, a, b) {
   return '<div class="sx-stat"><div class="sx-mono">' + label + '</div><div class="sx-n mt-1">' + (b ? pct(a, b) + '%' : '0%') + '</div>' +
@@ -282,7 +287,6 @@ W.sxPrEnd = function () { S.pr = null; repaint(); };
 W.sxTopicAdd = function () { var c = cur(); if (!c || !W.shTopicAdd) return; var el = document.getElementById('sh-nt'); if (!el || !String(el.value || '').trim()) return toast('Type the topic first.', 'error'); try { W.shTopicAdd(c.key); } catch (e) { return toast('Could not add the topic: ' + (e && e.message || e), 'error'); } repaint(); };
 W.sxTopicTap = function (i) { var c = cur(); if (!c || !W.shTopic) return; try { W.shTopic(c.key, i); } catch (e) { return toast('Could not update the topic', 'error'); } repaint(); };
 W.sxTopicDel = function (i) { var c = cur(); if (!c || !W.shTopicDel) return; try { W.shTopicDel(c.key, i); } catch (e) { return toast('Could not remove the topic', 'error'); } repaint(); };
-W.sxTab = function (fn) { S.fn = fn; if (fn !== 'practice') S.pr = null; repaint(); };
 
 /* ---------- panels ---------- */
 function panelNotes(c, s) {
@@ -291,39 +295,47 @@ function panelNotes(c, s) {
     '<div class="sx-sub mt-1">' + (has ? mf.val.words.toLocaleString() + ' words saved, in ' + secs + ' reading sections. Added ' + E(mf.val.added || '') + '.' : 'Paste your lecture notes here. Practice questions are made from them.') + '</div>' +
     '<textarea id="sx-notes" class="inp mt-3" rows="7" placeholder="Paste or type your notes. Dates, names and key terms make the best questions."></textarea>' +
     '<div class="grid grid-cols-2 gap-2 mt-3"><button class="sx-cta" onclick="sxMatSave(false)"><span>' + (has ? 'Replace notes' : 'Save notes') + '</span>' + svg('arrow') + '</button>' +
-    (has ? '<button class="sx-ghost" style="margin:0" onclick="sxMatSave(true)">Add to notes</button>' : '<button class="sx-ghost" style="margin:0" onclick="sxMaterials(\'' + E(c.key) + '\')">Upload a PDF</button>') + '</div>' +
-    (has ? '<div class="grid grid-cols-2 gap-2 mt-2"><button class="sx-ghost" style="margin:0" onclick="sxMaterials(\'' + E(c.key) + '\')">Upload a PDF</button><button class="sx-ghost" style="margin:0" onclick="sxMatDel()">Delete notes</button></div>' : '') +
+    (has ? '<button class="sx-ghost" style="margin:0" onclick="sxMatSave(true)">Add to notes</button>' : '<button class="sx-ghost" style="margin:0" onclick="sxPdfPick()">Upload a PDF</button>') + '</div>' +
+    (has ? '<div class="grid grid-cols-2 gap-2 mt-2"><button class="sx-ghost" style="margin:0" onclick="sxPdfPick()">Upload a PDF</button><button class="sx-ghost" style="margin:0" onclick="sxMatDel()">Delete notes</button></div>' : '') +
     '<div class="sx-sub mt-3" style="font-size:.72rem">Your notes stay on this phone.</div></div>';
 }
-function panelPractice(c, s) {
-  /* Study Hub Practice gateway (v6): each button launches a DIFFERENT learnflow mode, shows resume + due revisions. */
-  var mf = matFor(c), has = !!(mf.val && (mf.val.text || mf.val.words));
-  var due = dueItems(c).length, lfDue = 0, resume = null, ck2 = mf.key || c.key;
-  try { if (W.LF && W.LF.dueCount) lfDue = W.LF.dueCount(ck2); if (W.LF && W.LF.resumeInfo) resume = W.LF.resumeInfo(ck2); } catch (e) {}
-  var k = encodeURIComponent(ck2), cd = encodeURIComponent(c.code || c.key || ''), title = E(ttl(c) || c.code || 'Course');
+function panelLearn(c, o) {
+  /* Learn tab: the entry to the learning cycle (owned by learnflow). One path, three ways in. */
+  var s = o.s, k = encodeURIComponent(o.key), cd = encodeURIComponent(c.code || c.key || '');
   var go = function (mode) { return 'sxLearnOpen(decodeURIComponent(\'' + k + '\'),decodeURIComponent(\'' + cd + '\'),\'' + mode + '\')'; };
-  var row = function (mode, t, d) { return '<button class="sx-row" style="width:100%;text-align:left;padding:14px" onclick="' + go(mode) + '"><div class="flex-1 min-w-0"><div style="font-weight:800;font-size:.92rem;color:var(--tx)">' + t + '</div><div class="sx-sub mt-0.5" style="font-size:.72rem">' + d + '</div></div><span class="sx-mono" style="color:var(--sx-g)">\u2192</span></button>'; };
-  return '<div class="sx-sec sx-on">' +
-    '<div class="flex items-center gap-2">' + svg('target') + '<span class="sx-t">Practice</span></div>' +
-    '<div class="sx-sub mt-1">Choose how you want to learn from this material. Both modes use your saved notes and PDFs.</div>' +
-    '<div class="grid grid-cols-3 gap-2 mt-3">' +
-      '<div class="sx-stat"><div class="sx-mono">Due now</div><div class="sx-n mt-1">' + (due + lfDue) + '</div></div>' +
-      '<div class="sx-stat"><div class="sx-mono">In review</div><div class="sx-n mt-1">' + s.total + '</div></div>' +
-      '<div class="sx-stat"><div class="sx-mono">Mastered</div><div class="sx-n mt-1">' + s.mastered + '</div></div>' +
+  var row = function (mode, t, d) { return '<button class="sx-row" style="width:100%;text-align:left;padding:14px" onclick="' + go(mode) + '"><div class="flex-1 min-w-0"><div style="font-weight:800;font-size:.92rem;color:var(--tx)">' + t + '</div><div class="sx-sub mt-0.5" style="font-size:.72rem">' + d + '</div></div><span style="color:var(--sx-g)">' + svg('arrow', 'sx-i-s') + '</span></button>'; };
+  if (!o.has) {
+    return '<div class="sx-sec sx-on"><div class="flex items-center gap-2">' + svg('book') + '<span class="sx-t">Learn</span></div>' +
+      '<div class="sx-sub mt-1">Add your notes or a PDF first. Then the app reads them with you, tests you, and brings the hard parts back at the right time.</div>' +
+      '<button class="sx-cta mt-3" onclick="sxTab(\'notes\')"><span>Add notes</span>' + svg('arrow') + '</button></div>';
+  }
+  return '<div class="sx-sec sx-on"><div class="flex items-center gap-2">' + svg('book') + '<span class="sx-t">Learning cycle</span></div>' +
+    '<div class="sx-sub mt-1">Read, recall, explain, assess, then revise. Start at the beginning, or jump to the part you need.</div>' +
+    '<div class="space-y-2 mt-3">' +
+      row('overview', 'Open the learning cycle', 'Read your notes section by section, then practise and revise.') +
+      row('recall', 'Active Recall', 'Explain concepts in your own words. Hints, a model answer and a self-check.') +
+      row('quiz', 'Quick Quiz', 'Up to 20 mixed questions from your notes, with mistake review.') +
+      row('plan', 'Revisions and progress', 'Reviews at 1, 3, 7, 14 and 30 days, and progress per section.') +
     '</div>' +
-    (has
-      ? (resume ? '<button class="sx-cta mt-4" onclick="' + go('resume') + '"><span>Resume: ' + E(resume.what) + '</span>' + svg('arrow') + '</button>' : '') +
-        (lfDue ? '<button class="sx-cta mt-3" onclick="' + go('plan') + '"><span>' + lfDue + ' revision' + (lfDue > 1 ? 's' : '') + ' due: review now</span>' + svg('arrow') + '</button>' : '') +
-        '<button class="sx-' + (resume || lfDue ? 'ghost' : 'cta') + ' mt-3" onclick="' + go('overview') + '"><span>Open learning cycle</span>' + (resume || lfDue ? '' : svg('arrow')) + '</button>' +
-        '<div class="space-y-2 mt-3">' +
-          row('recall', 'Active Recall', 'Explain concepts in your own words. Hints, model answer, self-check and a conceptual report.') +
-          row('quiz', 'Quick Quiz', 'Up to 20 mixed questions from your notes (definitions, fill-the-gap, lists), scored with mistake review.') +
-          row('plan', 'Study plan and revisions', 'Spaced reviews at 1, 3, 7, 14 and 30 days, and progress per section.') +
-        '</div>' +
-        (due ? '<button class="sx-ghost mt-3" onclick="sxPrStart(\'review\')"><span>Quick review of ' + Math.min(due, 12) + ' due card' + (due > 1 ? 's' : '') + '</span></button>' : '')
-      : '<div class="sx-sub mt-3">No material yet for ' + title + '. Add notes or upload a PDF in the Materials tab, then return here.</div>' +
-        '<button class="sx-cta mt-3" onclick="sxTab(\'materials\')"><span>Go to Materials</span>' + svg('arrow') + '</button>') +
-    '<div class="sx-sub mt-3" style="font-size:.72rem">Learning cycle: Read \u2192 Recall \u2192 Explain \u2192 Assess \u2192 Revise.</div></div>';
+    (o.cardDue ? '<button class="sx-ghost mt-3" onclick="sxPrStart(\'review\')"><span>Quick review of ' + Math.min(o.cardDue, 12) + ' saved card' + (o.cardDue > 1 ? 's' : '') + ' due</span></button>' : '') + '</div>';
+}
+function panelReview(c) {
+  var P = S.pr; if (!P) return '';
+  var head = '<div class="flex items-center gap-2">' + svg('target') + '<span class="sx-t">Quick review</span></div>';
+  if (P.done) {
+    return '<div class="sx-sec sx-on">' + head + '<div class="sx-sub mt-1">Review finished.</div>' +
+      '<div class="grid grid-cols-2 gap-2 mt-3"><div class="sx-stat"><div class="sx-mono">Right</div><div class="sx-n mt-1">' + P.ok + '</div></div><div class="sx-stat"><div class="sx-mono">To revisit</div><div class="sx-n mt-1">' + P.bad + '</div></div></div>' +
+      (P.wrong.length ? '<div class="sx-mono mt-4">Missed</div><div class="space-y-1.5 mt-2">' + P.wrong.slice(0, 5).map(function (x) { return '<div class="sx-stat" style="padding:10px 12px;font-size:.8rem;color:var(--tx)">' + E(String(x.q || '').slice(0, 140)) + '<div class="sx-sub mt-1" style="font-size:.72rem">Answer: ' + E(String(x.a || '').slice(0, 120)) + '</div></div>'; }).join('') + '</div>' : '') +
+      '<button class="sx-cta mt-4" onclick="sxPrEnd()"><span>Done</span>' + svg('arrow') + '</button></div>';
+  }
+  var it = P.q[P.i], n = P.q.length;
+  return '<div class="sx-sec sx-on">' + head + '<div class="sx-mono mt-2">Question ' + (P.i + 1) + ' of ' + n + '</div>' +
+    '<div class="mt-2" style="font-weight:700;font-size:.95rem;line-height:1.4;color:var(--tx)">' + E(it.q) + '</div>' +
+    (P.res
+      ? '<div class="sx-stat mt-3"><div class="sx-mono">' + (P.res.ok ? 'Correct' : 'Not quite') + '</div><div class="sx-sub mt-1">You said: ' + E(String(P.res.said).slice(0, 200)) + '</div>' + (P.res.ok ? '' : '<div class="mt-1" style="font-size:.85rem;font-weight:600;color:var(--tx)">Answer: ' + E(String(P.res.a).slice(0, 200)) + '</div>') + '</div>' +
+        '<button class="sx-cta mt-3" onclick="sxPrNext()"><span>' + (P.i + 1 >= n ? 'Finish' : 'Next question') + '</span>' + svg('arrow') + '</button>'
+      : '<textarea id="sx-ans" class="inp mt-3" rows="3" placeholder="Type your answer"></textarea><button class="sx-cta mt-3" onclick="sxPrCheck()"><span>Check answer</span>' + svg('arrow') + '</button>') +
+    '<button class="sx-ghost mt-2" onclick="sxPrEnd()">End review</button></div>';
 }
 
 /* Launch the learnflow overlay. mode: overview | recall | quiz | plan | resume | modes. Waits briefly if the script is still loading. */
@@ -336,7 +348,7 @@ W.sxLearnOpen = function (key, code, mode) {
   })();
 };
 /* refresh the Practice panel (due counts, resume card) when the overlay closes */
-window.addEventListener('lf:close', function () { try { if (S.screen === 'course' && S.fn === 'practice' && stillHub()) repaint(); } catch (e) {} });
+window.addEventListener('lf:close', function () { try { if (S.screen === 'course' && stillHub()) repaint(); } catch (e) {} });
 
 function panelPlan(c, s) {
   var tl = ((shState().topics || {})[c.key]) || [], names = ['Not started', 'In progress', 'Done'];
@@ -360,20 +372,25 @@ function panelProgress(c, s) {
     (s.topics ? '<div class="sx-mono mt-4">Topics</div><div class="sx-bar mt-2"><i style="width:' + Math.max(3, pct(s.tdone, s.topics)) + '%"></i></div><div class="sx-sub mt-1" style="font-size:.72rem">' + s.tdone + ' of ' + s.topics + ' done</div>' : '') +
     (s.weak.length ? '<div class="sx-mono mt-4">Weak concepts</div><div class="space-y-1.5 mt-2">' + s.weak.map(function (x) { return '<div class="sx-stat" style="padding:10px 12px;font-size:.8rem;color:var(--tx)">' + E(String(x.q || '').slice(0, 110)) + '</div>'; }).join('') + '</div>' : '') + '</div>';
 }
+/* ---------- Level 2: Course page ---------- */
 function course() {
   var c = cur();
-  if (!c) { S.screen = 'list'; return list(); }
-  var s = stats(c), tabs = Object.keys(FN).map(function (k) {
-    return '<button class="sx-seg' + (S.fn === k ? ' on' : '') + '" onclick="sxTab(\'' + k + '\')" aria-pressed="' + (S.fn === k) + '">' + FN[k].t.replace('My ', '') + '</button>';
-  }).join('');
-  var body = S.fn === 'practice' ? panelPractice(c, s) : S.fn === 'plan' ? panelPlan(c, s) : S.fn === 'progress' ? panelProgress(c, s) : panelNotes(c, s);
+  if (!c) { S.screen = 'home'; return home(); }
+  var o = info(c), s = o.s;
+  var tabs = Object.keys(TABS).map(function (k) { return '<button class="sx-seg' + (S.fn === k ? ' on' : '') + '" onclick="sxTab(\'' + k + '\')" aria-pressed="' + (S.fn === k) + '">' + TABS[k] + '</button>'; }).join('');
+  var body = S.fn === 'notes' ? panelNotes(c, s) : S.fn === 'plan' ? panelPlan(c, s) : S.fn === 'progress' ? panelProgress(c, s) : (S.pr ? panelReview(c) : panelLearn(c, o));
+  var strip = '<div class="grid grid-cols-3 gap-2">' +
+    '<div class="sx-stat"><div class="sx-mono">Due now</div><div class="sx-n mt-1">' + o.due + '</div></div>' +
+    '<div class="sx-stat"><div class="sx-mono">Recall</div><div class="sx-n mt-1">' + (s.total ? pct(s.recalled, s.total) + '%' : '\u2013') + '</div></div>' +
+    '<div class="sx-stat"><div class="sx-mono">Notes</div><div class="sx-n mt-1" style="font-size:1.05rem">' + (o.has ? (o.words || s.words).toLocaleString() + '<span class="sx-sub" style="font-size:.66rem;font-weight:600"> words</span>' : 'None') + '</div></div></div>';
+  var cta = S.pr ? '' : '<div class="sx-sec" style="padding:14px"><div class="flex items-center justify-between gap-2"><span class="sx-mono">Next step</span>' + pill(o) + '</div>' +
+    '<div class="sx-sub mt-1">' + E(o.why) + '</div><button class="sx-cta mt-3" onclick="sxDo(\'' + E(c.key) + '\',\'' + o.act + '\')"><span>' + E(o.cta) + '</span>' + svg('arrow') + '</button></div>';
   return '<div class="sx max-w-md mx-auto space-y-4 pb-28">' +
-    '<button class="sx-back" onclick="sxList()">' + svg('back', 'sx-i-s') + FN[S.fn].t + '</button>' +
+    '<button class="sx-back" onclick="sxHome()">' + svg('back', 'sx-i-s') + 'Study</button>' +
     '<div><div class="sx-mono">' + E(c.code) + (c.units ? ' / ' + E(c.units) + ' units' : '') + '</div><h1 class="sx-h1 mt-1">' + E(ttl(c) || c.code) + '</h1></div>' +
-    '<div class="sx-segs">' + tabs + '</div>' + body + '</div>';
+    strip + cta + '<div class="sx-segs">' + tabs + '</div>' + body + '</div>';
 }
-
-function render() { return S.screen === 'list' ? list() : S.screen === 'course' ? course() : home(); }
+function render() { return S.screen === 'course' ? course() : home(); }
 
 /* ---------- navigation ---------- */
 var goB = W.go, keep = false;
@@ -399,9 +416,23 @@ function hand(view, then, fallback) {
   }, 90);
 }
 W.sxHome = function () { S.screen = 'home'; S.classic = false; S.pr = null; repaint(); };
-W.sxPick = function (fn) { S.fn = fn; S.screen = 'list'; repaint(); };
-W.sxList = function () { S.screen = 'list'; S.pr = null; repaint(); };
-W.sxOpen = function (key) { S.code = key; S.screen = 'course'; S.pr = null; repaint(); };
+W.sxList = W.sxHome;                                   /* older links: the course list is now the hub home */
+W.sxPick = function () { W.sxHome(); };
+W.sxOpen = function (key, tab) { S.code = key; S.screen = 'course'; S.fn = ALIAS[tab] || tab || 'learn'; S.pr = null; repaint(); };
+/* the one entry for every "do this" button (hero, course page): always lands on the course first, so the learning cycle returns there */
+W.sxDo = function (key, act) {
+  var c = courses().filter(function (x) { return x.key === key; })[0]; if (!c) return;
+  var o = info(c); S.code = key; S.screen = 'course'; S.pr = null;
+  if (act === 'notes') { S.fn = 'notes'; return repaint(); }
+  S.fn = 'learn'; repaint();
+  if (act === 'review') { if (o.lfDue) return W.sxLearnOpen(o.key, c.code, 'plan'); return W.sxPrStart('review'); }
+  if (act === 'resume') return W.sxLearnOpen(o.key, c.code, 'resume');
+  return W.sxLearnOpen(o.key, c.code, 'overview');
+};
+/* PDF: the course Notes tab hosts the upload (studyhub3 adds the file picker there); no hand-off to the old Materials screen */
+W.sxPdfPick = function () { var i = document.getElementById('as3-pdf-input'); if (i) { try { i.scrollIntoView({ block: 'center' }); } catch (e) {} i.click(); } else toast('The PDF picker is still loading. Try again in a moment.', 'error'); };
+W.sxClassicTab = function (t) { classic(function () { if (W.shTab) W.shTab(t); else toast('Could not open that screen', 'error'); }); };
+W.sxTab = function (fn) { S.fn = ALIAS[fn] || fn; if (S.fn !== 'learn') S.pr = null; repaint(); };
 W.sxCourses = function () {
   /* The classic Courses tab (with its + Add button) is the real place to add and edit courses. The Academics courses screen this used to
      open crashes for some accounts, which showed as a shake and a jump to Home. */

@@ -1,5 +1,13 @@
 # Changelog
 
+## Study Hub redesign (v8)
+- **Study opens on one clear next step.** The four equal tiles are gone. The top card says what to do now and why (due revisions, a practice in progress, weak spots, a first practice, or missing notes), with a this-week snapshot (due now, minutes this week, courses that need you) and your courses ranked by what needs you.
+- **Course page:** a status strip, one Next step button, and four tabs: Learn (default), Notes, Plan, Progress. The learning cycle opens from the course and returns to it.
+- **Quick review now works in the hub.** Saved cards that are due open a real review screen (question, answer, check, next, summary). The button used to do nothing visible.
+- **PDF upload** from Notes uses the picker on that tab, not the old Materials screen. Timetable and campus, timed study session and course editing are under More.
+- Zuma: new entries for turning notes into practice and for what needs attention; course, timetable and session entries use the new button names.
+- Touches attendance tables or functions: no. No data is migrated.
+
 ## Device fingerprint for attendance
 - Nearby check-in, QR and code marks always carry a persisted device fingerprint, so the server device lock no longer refuses marks with "Device check failed" after a storage reset. The lock rule itself is unchanged.
 - Touches attendance tables or functions: no (client-side only).

@@ -34,14 +34,14 @@ var KB = [
     go: ['Attend'], action: 'Open Attend' },
   { id: 'course', title: 'See or add your courses', screen: 'study', keys: ['add', 'course', 'courses', 'register', 'registration', 'units', 'missing course'],
     what: 'Your courses come from your course registration and from results you import.',
-    where: 'Study, then Courses',
-    steps: ['Tap Study in the bottom bar.', 'Open Courses to see every registered course.', 'If a course is missing, import your results in Results, then Upload.'],
-    go: ['Study', 'Courses'], action: 'Open Courses' },
+    where: 'Study, then Add or edit courses',
+    steps: ['Tap Study in the bottom bar.', 'Tap Add or edit courses to see and change every registered course.', 'If a course is missing, import your results in Results, then Upload.'],
+    go: ['Study', 'Add or edit courses'], action: 'Open Courses' },
   { id: 'timetable', title: 'Your timetable and campus events', screen: 'study', keys: ['timetable', 'schedule', 'lecture', 'lectures', 'venue', 'campus', 'event', 'events', 'next class'],
     what: 'Your weekly lecture timetable, a daily schedule, campus events and what is coming up.',
-    where: 'Study, then Timetable & campus',
-    steps: ['Tap Study in the bottom bar.', 'Open Timetable & campus.', 'Switch between Week and Day.', 'Tap Add a lecture to put a lecture on your timetable.'],
-    go: ['Study', 'Timetable & campus'], action: 'Open Timetable' },
+    where: 'Study, then Timetable and campus',
+    steps: ['Tap Study in the bottom bar.', 'Tap Timetable and campus.', 'Switch between Week and Day.', 'Tap Add a lecture to put a lecture on your timetable.'],
+    go: ['Study', 'Timetable and campus'], action: 'Open Timetable' },
   { id: 'risk', title: 'Academic risk review', screen: 'home', keys: ['risk', 'warning', 'review', 'danger', 'neglect', 'threat', 'falling behind'],
     what: 'Points out courses and targets that need attention. What your records confirm is separated from what is only a prediction.',
     where: 'Home, under your CGPA card',
@@ -64,9 +64,19 @@ var KB = [
     go: ['Results', 'Detective'], action: 'Open Detective' },
   { id: 'session', title: 'Start a study session', screen: 'study', keys: ['study', 'session', 'timer', 'focus', 'start', 'read', 'reading', 'revise', 'learn'],
     what: 'A focused timer for one course and topic. Only time the app is open and running counts, and 5 focused minutes keep your streak alive.',
-    where: 'Study, then Today',
-    steps: ['Tap Study in the bottom bar.', 'On Today, choose a course, a topic and how long.', 'Tap Start session.', 'When you finish, say how it went and save it.'],
-    go: ['Study', 'Today'], action: 'Open Study' },
+    where: 'Study, then Timed study session',
+    steps: ['Tap Study in the bottom bar.', 'Tap Timed study session.', 'On Today, choose a course, a topic and how long.', 'Tap Start session.', 'When you finish, say how it went and save it.'],
+    go: ['Study', 'Timed study session'], action: 'Open Study' },
+  { id: 'learn', title: 'Turn your notes into practice', screen: 'study', keys: ['notes', 'practice', 'quiz', 'recall', 'revise', 'revision', 'memorise', 'remember', 'pdf', 'upload', 'flashcards', 'questions'],
+    what: 'Add notes or a PDF to a course once. The app then reads them with you, tests you, and brings the hard parts back at 1, 3, 7, 14 and 30 days.',
+    where: 'Study, then a course, then Notes and Learn',
+    steps: ['Tap Study in the bottom bar.', 'Tap a course.', 'Open Notes and paste your notes or upload a PDF.', 'Open Learn, or tap the Next step button, to start.'],
+    go: ['Study'], action: 'Open Study' },
+  { id: 'attention', title: 'What needs my attention this week', screen: 'study', keys: ['attention', 'due', 'priority', 'next step', 'what should i study', 'behind', 'revisions'],
+    what: 'The top of Study shows the one thing to do now and why, with your courses ranked by what needs you: due revisions, a practice in progress, weak spots, or notes still missing.',
+    where: 'Study, the card at the top',
+    steps: ['Tap Study in the bottom bar.', 'Read the top card: it names the course and the reason.', 'Tap its button to start.'],
+    go: ['Study'], action: 'Open Study' },
   { id: 'streak', title: 'Your study streak', screen: 'home', keys: ['streak', 'calendar', 'flame', 'consecutive', 'days in a row', 'missed day'],
     what: 'Counts the days in a row you studied. The streak calendar shows every active day, and a missed day can be made up.',
     where: 'The streak badge at the top of Home',
@@ -109,7 +119,7 @@ function ctx() {
     var m = document.getElementById('main'), t = ((m && (m.innerText || m.textContent)) || '').slice(0, 500);
     if (/Results & Trajectory|GPA Trajectory|CGPA trajectory/i.test(t)) return 'results';
     if (/Mark attendance/i.test(t) && /My attendance/i.test(t)) return 'attend';
-    if (/^\s*Study\b/.test(t) || /Timetable & campus/i.test(t)) return 'study';
+    if (/^\s*(Academic Summit\s+)?Study\b/.test(t) || /Timetable & campus/i.test(t)) return 'study';
     if (/Cumulative GPA|Good (morning|afternoon|evening)/i.test(t)) return 'home';
     if (/budget|expense|finance/i.test(t.slice(0, 120))) return 'finance';
   } catch (e) {}
