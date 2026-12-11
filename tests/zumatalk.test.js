@@ -1,0 +1,38 @@
+/* Zuma talks: what he says is a pure function of the screen and the student's real data. */
+const L = require('./lib');
+module.exports = async function () {
+  const T = (l, v) => L.check(l, !!v);
+  const w = L.world(); w.load('zumatalk.js'); const ex = w.__zt && w.__zt.explain;
+  T('zumatalk.js loads and exposes explain()', typeof ex === 'function'); if (!ex) return;
+  const co = (o) => Object.assign({ code: 'POS 215', key: 'POS215', title: 'Russia in world politics', score: 10, act: 'start', due: 0, has: true, words: 800, total: 0, recalled: 0, weak: 0, resume: '' }, o);
+  const say = (r) => r.lines.join(' ');
+  let r = ex('study', { name: 'Royal', hub: { screen: 'home', week: 40, courses: [co({ score: 112, act: 'review', due: 12 }), co({ code: 'POS 206', key: 'POS206', score: 45, act: 'notes', has: false }), co({ code: 'POS 208', key: 'POS208' })] } });
+  T('study home: names the first course and the real due count', /POS 215 comes first because 12 revisions are due/.test(say(r)));
+  T('study home: explains what a revision is in plain words', /question you already learned/.test(say(r)));
+  T('study home: mentions the other course that needs attention, not the one that is fine', /POS 206/.test(say(r)) && !/POS 208/.test(say(r)));
+  T('study home: reports this week\'s minutes', /40 minutes/.test(say(r)));
+  T('study home: one button that does the next step for the student', r.actions.length === 1 && r.actions[0].js === "sxDo('POS215','review')" && /Start it for me/.test(r.actions[0].label));
+  r = ex('study', { hub: { screen: 'home', week: 0, courses: [co({ score: 112, act: 'review', due: 1 })] } });
+  T('singular wording: "1 revision is due"', /1 revision is due/.test(say(r)));
+  T('no minutes logged: encouraging, not a zero', /not logged any study time/.test(say(r)));
+  r = ex('study', { hub: { screen: 'home', week: 5, courses: [co({ score: 90, act: 'resume', resume: 'Quiz in progress (3/20)' })] } });
+  T('resume: says where the student stopped', /Quiz in progress \(3\/20\)/.test(say(r)) && /sxDo\('POS215','resume'\)/.test(r.actions[0].js));
+  r = ex('study', { hub: { screen: 'home', week: 5, courses: [co({ score: 70, act: 'start', weak: 3 })] } });
+  T('weak spots: says how many concepts', /3 concepts/.test(say(r)));
+  r = ex('study', { hub: { screen: 'home', week: 5, courses: [co({ score: 10 })] } });
+  T('nothing urgent: says so and still offers a practice', /Nothing is urgent/.test(say(r)) && /Practise POS 215/.test(r.actions[0].label));
+  r = ex('study', { hub: { screen: 'home', week: 0, courses: [] } });
+  T('no courses: a plain first step with a button', /not added any courses/.test(say(r)) && r.actions[0].js === 'sxCourses()');
+  r = ex('study', { hub: { screen: 'course', code: 'POS215', tab: 'progress', week: 3, courses: [co({ total: 20, recalled: 14 })] } });
+  T('course Progress tab: explains exposure, recall and mastery with the real numbers', /Exposure/.test(say(r)) && /14 of 20/.test(say(r)));
+  r = ex('study', { hub: { screen: 'course', code: 'POS215', tab: 'notes', week: 3, courses: [co({ has: false, words: 0, score: 45, act: 'notes' })] } });
+  T('course Notes tab with no notes: says nothing is saved and warns about scanned pictures', /Nothing is saved yet/.test(say(r)) && /scanned/.test(say(r)));
+  r = ex('attend', {}); T('attend: states the real rules (60 second code, level match, unconfirmed still counts)', /about a minute/.test(say(r)) && /200 level student cannot mark a 300 level/.test(say(r)) && /still counted present/.test(say(r)));
+  r = ex('results', { cgpa: 3.84 }); T('results with data: says the real CGPA', /3\.84/.test(say(r)));
+  r = ex('results', { cgpa: 0 }); T('results without data: asks for Upload and offers the button', /not saved any results/.test(say(r)) && /zgGo\('upload'\)/.test(r.actions[0].js));
+  r = ex('any', {}); T('unknown screen: a friendly fallback', r.lines.length >= 1 && r.actions.length === 0);
+  const all = JSON.stringify([ex('study', { hub: { screen: 'home', week: 1, courses: [co({ score: 112, act: 'review', due: 2 })] } }), ex('attend', {}), ex('results', { cgpa: 3 }), ex('home', {})]);
+  T('no emoji in anything Zuma says', !/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(all));
+  const src = require('fs').readFileSync(require('path').join(L.root, 'zumatalk.js'), 'utf8');
+  T('no network calls and no AI in zumatalk.js (nothing leaves the phone)', !/fetch\(|XMLHttpRequest|sb\.|\.rpc\(/.test(src));
+};

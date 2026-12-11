@@ -160,6 +160,13 @@ function streakChip() {
   return n > 0 ? '<span class="sx-pill">' + svg('flame', 'sx-i-s') + n + ' day streak</span>' : '';
 }
 function pill(o) { return '<span class="sx-pill' + (o.tone === 'warn' ? ' warn' : '') + '">' + E(o.tag) + '</span>'; }
+/* read-only snapshot for Zuma (zumatalk.js): what the hub is showing and why */
+W.__sxInfo = function () {
+  var rk = ranked();
+  return { screen: S.screen, tab: S.fn, code: S.code, week: weekMinutes(), courses: rk.map(function (o) {
+    return { code: o.c.code, key: o.c.key, title: ttl(o.c), tag: o.tag, act: o.act, score: o.score, due: o.due, lfDue: o.lfDue, cardDue: o.cardDue, has: o.has, words: o.words, total: o.s.total, recalled: o.s.recalled, weak: o.s.weak.length, resume: o.resume ? String(o.resume.what || '') : '', avg: o.lf ? o.lf.avg : null, why: o.why };
+  }) };
+};
 
 /* ---------- Level 1: Hub Home ---------- */
 function home() {

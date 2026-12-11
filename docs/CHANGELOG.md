@@ -1,5 +1,12 @@
 # Changelog
 
+## Zuma talks (v17)
+- **Zuma explains the screen you are on.** Opening the ? now starts with a speech bubble that types out a plain-words explanation using the student's real data: on Study, which course comes first and why (due revisions, a practice in progress, weak spots, missing notes) and this week's minutes; on a course page, what the current tab is for; on Results, the real CGPA or what to upload; on Attend, the real rules.
+- **Start it for me.** One button runs the next step (opens the course and the learning cycle) so the student does not have to hunt.
+- **Read aloud** (off until tapped, remembered, with Stop). Uses the phone's own voice; nothing leaves the phone. **Explain this screen again** re-reads the current screen.
+- **One daily nudge** on Study when revisions are due. Tapping it opens Zuma.
+- Search, answers and Take me there are unchanged. Touches attendance tables or functions: no.
+
 ## Build hygiene (v16)
 - **Smaller, safer APK.** Internal upgrade folders and zips, `.bak` backups, docs, tests, developer scripts and native sources no longer ship inside the app. One list, `scripts/ship-rules.mjs`, decides, and `tests/ship.test.js` checks it.
 - **One place for "after a screen opens".** `go-hooks.js` wraps `go()` once; `AS_afterGo(fn)` adds work. Eleven separate `go()` wrappers in `attendance-upgrade.js` now use it (same code, same order). A test caps the number of `go()` wrappers so new ones cannot creep back.
