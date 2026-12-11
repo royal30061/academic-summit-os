@@ -14,6 +14,7 @@ function world(opts) {
     U: { study: { items: [], streak: { count: 0 } } }, uid: 'u1', saves: 0, save() { ctx.saves++; }, toasts: [], calls: [],
     localStorage: { getItem: k => store[k] || null, setItem(k, v) { store[k] = v; }, removeItem(k) { delete store[k]; } }, store,
     asEngineCourses: () => opts.courses || [{ code: 'POS 213', title: '(manual)', units: 2 }, { code: 'POS 215', title: '', units: 3 }],
+    addEventListener() {}, removeEventListener() {}, dispatchEvent() {}, CustomEvent: function () {},
     view: 'home', innerHeight: 1000, showToast(m) { ctx.toasts.push(m); }, confirm: () => true,
     document: { getElementById: i => i === 'main' ? main : (els[i] || null), createElement: () => ({ style: {}, setAttribute() {} }), head: { appendChild() {} }, body: {},
       addEventListener: (t, f) => listeners.push([t, f]), querySelector: () => null, querySelectorAll: () => [] },
@@ -33,6 +34,7 @@ function world(opts) {
   ctx.shTopic = (k, i) => { topics[i].s = (topics[i].s + 1) % 3; }; ctx.shTopicDel = (k, i) => { topics.splice(i, 1); };
   ctx.as2StartCourse = c => ctx.calls.push('as2StartCourse:' + c);
   if (opts.core) ctx.StudyCore = opts.core;
+  if (opts.LF) ctx.LF = opts.LF;
   ctx.load = file => { vm.createContext(ctx); vm.runInContext('var W=window;' + read(file), ctx); return ctx; };
   return ctx;
 }

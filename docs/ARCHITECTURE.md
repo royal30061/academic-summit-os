@@ -48,3 +48,9 @@ Read this first when you come back to the code after a long break. It only state
 4. Add the script tag **last** in `index.html` with `?v=1`.
 5. Add a test in `tests/` and run `node tests/run.js` and `node tools/smoke.js`.
 6. Add a line to `docs/CHANGELOG.md`.
+
+## Adding work after a screen opens (v16)
+Use `AS_afterGo(function (v) { ... })` (from `go-hooks.js`) instead of wrapping `go()`. Hooks run in the order added; a hook that throws is skipped. Only code that must run BEFORE a screen opens (or change its result) should still wrap `go()`. `tests/gohooks.test.js` caps the wrapper count; lower the cap when you remove one.
+
+## What ships in the APK
+`scripts/ship-rules.mjs` lists what is left out (docs, tests, tools, native sources, backups, zips, upgrade trees, developer scripts). Put internal files in `_archive/`.

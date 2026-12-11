@@ -80,12 +80,9 @@ W.attMinClean = function () {
     });
   });
 };
-var goB = W.go;
-W.go = function (v) {
-  var r = goB.apply(this, arguments);
+W.AS_afterGo(function (v) {
   if (v === 'admin') setTimeout(function () { minSize().then(paintAdmin); paintAdmin(); }, 450);
-  return r;
-};
+});
 })();
 /* Academic Summit - export-docs.js v1
    Lecturer exports as a real PDF or a Word file (plus the old CSV, kept as the third choice).
@@ -639,9 +636,7 @@ W.asNoticeToggle = function () {
   });
 };
 
-var goB = W.go;
-W.go = function (v) {
-  var r = goB.apply(this, arguments);
+W.AS_afterGo(function (v) {
   if (isLec() && v === 'plan') paintPlan();
   setTimeout(function () { if (!isLec() && !document.getElementById('as-notices')) paintNotices(); }, 1600);
   setTimeout(function () {
@@ -650,8 +645,7 @@ W.go = function (v) {
     if (!isLec()) paintNotices();
   }, 300);
   if (v === 'admin') setTimeout(function () { noticesOn().then(paintAdmin); paintAdmin(); }, 600);
-  return r;
-};
+});
 })();
 /* Academic Summit - student-reg.js v2
    Registration-first student flow, for every department.
@@ -823,8 +817,7 @@ function chips() {
   box.addEventListener('click', function (e) { var c = e.target && e.target.getAttribute && e.target.getAttribute('data-c'); if (c) { f.value = c; var p = document.getElementById('ha-pin'); if (p) p.focus(); } });
   f.parentNode.insertBefore(box, f.nextSibling);
 }
-var goB = W.go;
-W.go = function (v) { var r = goB.apply(this, arguments); if (v === 'att') setTimeout(chips, 150); if (v === 'home' || v === 'att') setTimeout(syncReg, 2500); return r; };
+W.AS_afterGo(function (v) { if (v === 'att') setTimeout(chips, 150); if (v === 'home' || v === 'att') setTimeout(syncReg, 2500); });
 
 /* registration upload also reads the matric number, and shares the course codes */
 var rs = W.regSave;
@@ -1030,15 +1023,12 @@ W.asRulesSave = function () {
     cache = null; toast('Attendance rules saved'); W.go('admin');
   });
 };
-var goB = W.go;
-W.go = function (v) {
-  var r = goB.apply(this, arguments);
+W.AS_afterGo(function (v) {
   if (v === 'home' || v === 'att') { try { if (typeof U !== 'undefined' && U && typeof uid !== 'undefined' && uid) settings().then(function (st) { if (st.geo) prewarm(); }); } catch (e) {} }
   if (v === 'admin') setTimeout(function () {
     Promise.resolve(sb.rpc('att_rules')).then(function (x) { if (x && !x.error && x.data) { W.__asRules = x.data; paintAdmin(x.data); } }, function () {});
   }, 800);
-  return r;
-};
+});
 })();
 /* Academic Summit - admin-team.js v1
    Co-founders get the Admin Panel; the owner manages who they are.
@@ -1086,13 +1076,10 @@ function paint(t) {
 function load() { Promise.resolve(sb.rpc('admin_team')).then(function (r) { if (r && !r.error) paint(r.data); }, function () {}); }
 W.__asTeam = { paint: paint };
 if (typeof document === 'undefined') return;
-var goB = W.go;
-W.go = function (v) {
-  var r = goB.apply(this, arguments);
+W.AS_afterGo(function (v) {
   check();
   if (v === 'admin') setTimeout(load, 1000);
-  return r;
-};
+});
 setTimeout(check, 2000);
 })();
 /* Academic Summit - admin-onboard.js v1
@@ -1160,8 +1147,7 @@ function load() {
   }, function () {});
 }
 if (typeof document === 'undefined') return;
-var goB = W.go;
-W.go = function (v) { var r = goB.apply(this, arguments); if (v === 'admin') setTimeout(load, 1100); return r; };
+W.AS_afterGo(function (v) { if (v === 'admin') setTimeout(load, 1100); });
 })();
 /* Academic Summit - admin-tidy.js v1
    Declutters the Admin Panel: related cards are folded into collapsible sections (Announcements, Lecturer onboarding,
@@ -1201,12 +1187,9 @@ function tidy() {
   });
 }
 if (typeof document === 'undefined') return;
-var goB = W.go;
-W.go = function (v) {
-  var r = goB.apply(this, arguments);
+W.AS_afterGo(function (v) {
   if (v === 'admin') [1500, 2600, 4200].forEach(function (ms) { setTimeout(tidy, ms); });
-  return r;
-};
+});
 })();
 /* Academic Summit - lec-signup.js v1
    One-code lecturer sign-up. The old flow emailed a code, then asked for the admin PIN: two codes. Now the lecturer
@@ -1377,8 +1360,7 @@ function paintAdminBox() {
     '<button class="btn2 w-full" onclick="asDebugToggle()">Location details on this phone: ' + (dbg ? 'ON' : 'OFF') + '</button>';
 }
 W.asDebugToggle = function () { try { localStorage.setItem('as_debug', localStorage.getItem('as_debug') === '1' ? '0' : '1'); } catch (e) {} paintAdminBox(); };
-var goB = W.go;
-W.go = function (v) { var r = goB.apply(this, arguments); if (v === 'admin') [1700, 3000].forEach(function (ms) { setTimeout(paintAdminBox, ms); }); return r; };
+W.AS_afterGo(function (v) { if (v === 'admin') [1700, 3000].forEach(function (ms) { setTimeout(paintAdminBox, ms); }); });
 })();
 /* Academic Summit - data-report.js v1
    "Download my data" now offers a readable report (PDF or Word) organised into sections, plus the raw backup file
@@ -1669,9 +1651,7 @@ function glow() {
     if (f.server && f.first_visit_done && !f.glow_seen && !firstDropNow && typeof view !== 'undefined' && view !== 'att') b.classList.add('as-glow'); else b.classList.remove('as-glow');
   });
 }
-var goB = W.go;
-W.go = function (v) {
-  var r = goB.apply(this, arguments);
+W.AS_afterGo(function (v) {
   try {
     if (!isLec() && typeof uid !== 'undefined' && uid) {
       if (v === 'home' && !dropped) {
@@ -1682,8 +1662,7 @@ W.go = function (v) {
       setTimeout(decorate, 450); setTimeout(decorate, 1400); setTimeout(glow, 700);
     }
   } catch (e) {}
-  return r;
-};
+});
 })();
 /* Academic Summit - lec-clearance.js v3
    Lecturer "Exam eligibility": pick a course and the attendance requirement with a slider from 0% to 70% (default 50%). The slider belongs to THIS
@@ -1913,14 +1892,11 @@ function syncEpoch() {
     if (srv > loc) { try { if (U.attendance && U.attendance.length) { U.attendance = []; save(); } localStorage.setItem('as_att_epoch', String(srv)); } catch (e) {} }
   }, function () {});
 }
-var goB = W.go;
-W.go = function (v) {
-  var r = goB.apply(this, arguments);
+W.AS_afterGo(function (v) {
   if (v === 'roster' && isLec()) [500, 1400].forEach(function (ms) { setTimeout(hideDanger, ms); });
   if (v === 'admin') [2200, 3600].forEach(function (ms) { setTimeout(paintAdmin, ms); });
   if (v === 'home' || v === 'att') setTimeout(syncEpoch, 1500);
-  return r;
-};
+});
 })();
 /* Academic Summit - guards.js v1
    1) The student "Target ... not a figure, a habit" sheet never opens for lecturers.
@@ -2000,12 +1976,9 @@ function applyDim() {
     if (on && !isAtt) c.setAttribute('data-asdim', '1'); else if (c.getAttribute('data-asdim') === '1') c.removeAttribute('data-asdim');
   });
 }
-var goB = W.go;
-if (typeof goB === 'function') W.go = function () {
-  var r = goB.apply(this, arguments);
+W.AS_afterGo(function () {
   try { setTimeout(applyDim, 900); setTimeout(applyDim, 2000); } catch (e) {}
-  return r;
-};
+});
 
 /* (c) */
 var startB = W.start;

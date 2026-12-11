@@ -57,5 +57,22 @@ module.exports = async function () {
   c = L.world({ courses: [{ code: 'POS 213', title: 'x', units: 2 }] }); c.load('studyhub2.js'); c.go('study'); c.sxOpen('POS213'); c.sxTab('practice'); c.sxPrStart('new');
   T('engine missing: a clear message instead of a crash', c.toasts.some(t => /not loaded/.test(t)));
   c = L.world(); c.asEngineCourses = () => []; c.load('studyhub2.js'); c.go('study'); T('no courses yet: friendly empty state', /Add your courses to begin/.test(c.main.innerHTML));
+  /* --- v8: Hub Home leads with one action; the course page has Learn / Notes / Plan / Progress --- */
+  const LFo = { due: 0, launched: null, dueCount(k) { return /213/.test(k) ? this.due : 0; }, resumeInfo: () => null, courseInfo: () => ({ started: true, avg: null }), launch(k, m, code) { this.launched = [k, m, code]; } };
+  c = L.world({ core, LF: LFo, courses: [{ code: 'POS 213', title: 'Political Thought', units: 2 }, { code: 'POS 215', title: 'Law', units: 3 }] });
+  c.store.as_mat_u1 = JSON.stringify({ POS213: { text: NOTES, words: 120, added: '2026-12-01' } }); LFo.due = 2; c.load('studyhub2.js'); c.go('study');
+  T('home: the four equal tiles are gone', !/My materials|My progress|Your personal academic learning environment/.test(html(c)));
+  T('home: the top card names the urgent action and says "Do this now"', /Review 2 due items/.test(html(c)) && /Do this now/.test(html(c)));
+  T('home: the snapshot shows what is due now', /Due now/.test(html(c)) && /Need you/.test(html(c)));
+  T('home: courses are listed with a reason, most urgent first', html(c).indexOf('POS 213') < html(c).indexOf('POS 215') && /2 revisions are due/.test(html(c)) && /No notes yet/.test(html(c)));
+  T('home: timetable, timed session and course editing are under More', /Timetable and campus/.test(html(c)) && /Timed study session/.test(html(c)) && /Add or edit courses/.test(html(c)));
+  c.sxDo('POS213', 'review');
+  T('review due revisions: opens the course first, then the learning cycle in plan mode', LFo.launched && LFo.launched[1] === 'plan' && /class="sx-segs"/.test(html(c)));
+  T('course page: four tabs, Learn is the default and holds the learning cycle', (html(c).match(/class="sx-seg( on)?"/g) || []).length === 4 && /sx-seg on"[^>]*>Learn</.test(html(c)) && /Learning cycle/.test(html(c)));
+  c.sxTab('materials'); T('old tab name "materials" opens Notes', /id="sx-notes"/.test(html(c)));
+  c.sxTab('practice'); T('old tab name "practice" opens Learn', /Learning cycle/.test(html(c)));
+  LFo.due = 0; c.go('study'); c.sxDo('POS215', 'notes'); T('a course without notes: the next step opens the Notes tab', /id="sx-notes"/.test(html(c)));
+  c.sxHome(); T('Back from a course goes to Hub Home', !/class="sx-segs"/.test(html(c)) && /Your courses/.test(html(c)));
+  T('Notes: Upload a PDF uses this tab\'s picker, not the old Materials screen', (c.sxOpen('POS213', 'notes'), !/sxMaterials/.test(html(c)) && /sxPdfPick/.test(html(c))));
   T('no emoji in the hub file', !/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(L.read('studyhub2.js')));
 };

@@ -4,21 +4,14 @@ import { join } from 'node:path';
 const root = process.cwd();
 const output = join(root, 'www');
 
-const excluded = new Set([
-  '.git', '.github', 'node_modules', 'android', 'www',
-  '_archive', 'sql', 'scripts', 'downloads'
-]);
+import { shouldShip } from './ship-rules.mjs';
 
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 
 const entries = await readdir(root, { withFileTypes: true });
 for (const entry of entries) {
-  if (excluded.has(entry.name)) continue;
-  if (entry.name.startsWith('.')) continue;
-  if (entry.name.endsWith('.apk')) continue;               // never ship an APK inside the APK
-  if (entry.name === 'package.json' || entry.name === 'package-lock.json') continue;
-  if (entry.name.startsWith('capacitor.config.')) continue;
+  if (!shouldShip(entry.name, entry.isDirectory())) continue;   // rules live in scripts/ship-rules.mjs (tested by tests/ship.test.js)
   await cp(join(root, entry.name), join(output, entry.name), { recursive: true });
 }
 

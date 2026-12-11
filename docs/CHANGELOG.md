@@ -1,5 +1,11 @@
 # Changelog
 
+## Build hygiene (v16)
+- **Smaller, safer APK.** Internal upgrade folders and zips, `.bak` backups, docs, tests, developer scripts and native sources no longer ship inside the app. One list, `scripts/ship-rules.mjs`, decides, and `tests/ship.test.js` checks it.
+- **One place for "after a screen opens".** `go-hooks.js` wraps `go()` once; `AS_afterGo(fn)` adds work. Eleven separate `go()` wrappers in `attendance-upgrade.js` now use it (same code, same order). A test caps the number of `go()` wrappers so new ones cannot creep back.
+- **Hub tests run again.** The test world was missing `window.addEventListener`, so `tests/hub.test.js` crashed on load. Fixed, and extended for the new Study Hub.
+- Touches attendance tables or functions: no (screen code only; same functions, same order).
+
 ## Study Hub redesign (v8)
 - **Study opens on one clear next step.** The four equal tiles are gone. The top card says what to do now and why (due revisions, a practice in progress, weak spots, a first practice, or missing notes), with a this-week snapshot (due now, minutes this week, courses that need you) and your courses ranked by what needs you.
 - **Course page:** a status strip, one Next step button, and four tabs: Learn (default), Notes, Plan, Progress. The learning cycle opens from the course and returns to it.

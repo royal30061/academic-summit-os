@@ -304,10 +304,11 @@ function panelLearn(c, o) {
   var s = o.s, k = encodeURIComponent(o.key), cd = encodeURIComponent(c.code || c.key || '');
   var go = function (mode) { return 'sxLearnOpen(decodeURIComponent(\'' + k + '\'),decodeURIComponent(\'' + cd + '\'),\'' + mode + '\')'; };
   var row = function (mode, t, d) { return '<button class="sx-row" style="width:100%;text-align:left;padding:14px" onclick="' + go(mode) + '"><div class="flex-1 min-w-0"><div style="font-weight:800;font-size:.92rem;color:var(--tx)">' + t + '</div><div class="sx-sub mt-0.5" style="font-size:.72rem">' + d + '</div></div><span style="color:var(--sx-g)">' + svg('arrow', 'sx-i-s') + '</span></button>'; };
+  var revBtn = o.cardDue ? '<button class="sx-ghost mt-3" onclick="sxPrStart(\'review\')"><span>Review ' + Math.min(o.cardDue, 12) + ' due question' + (o.cardDue > 1 ? 's' : '') + '</span></button>' : '';
   if (!o.has) {
     return '<div class="sx-sec sx-on"><div class="flex items-center gap-2">' + svg('book') + '<span class="sx-t">Learn</span></div>' +
       '<div class="sx-sub mt-1">Add your notes or a PDF first. Then the app reads them with you, tests you, and brings the hard parts back at the right time.</div>' +
-      '<button class="sx-cta mt-3" onclick="sxTab(\'notes\')"><span>Add notes</span>' + svg('arrow') + '</button></div>';
+      '<button class="sx-cta mt-3" onclick="sxTab(\'notes\')"><span>Add notes</span>' + svg('arrow') + '</button>' + revBtn + '</div>';
   }
   return '<div class="sx-sec sx-on"><div class="flex items-center gap-2">' + svg('book') + '<span class="sx-t">Learning cycle</span></div>' +
     '<div class="sx-sub mt-1">Read, recall, explain, assess, then revise. Start at the beginning, or jump to the part you need.</div>' +
@@ -317,13 +318,13 @@ function panelLearn(c, o) {
       row('quiz', 'Quick Quiz', 'Up to 20 mixed questions from your notes, with mistake review.') +
       row('plan', 'Revisions and progress', 'Reviews at 1, 3, 7, 14 and 30 days, and progress per section.') +
     '</div>' +
-    (o.cardDue ? '<button class="sx-ghost mt-3" onclick="sxPrStart(\'review\')"><span>Quick review of ' + Math.min(o.cardDue, 12) + ' saved card' + (o.cardDue > 1 ? 's' : '') + ' due</span></button>' : '') + '</div>';
+    revBtn + '</div>';
 }
 function panelReview(c) {
   var P = S.pr; if (!P) return '';
   var head = '<div class="flex items-center gap-2">' + svg('target') + '<span class="sx-t">Quick review</span></div>';
   if (P.done) {
-    return '<div class="sx-sec sx-on">' + head + '<div class="sx-sub mt-1">Review finished.</div>' +
+    return '<div class="sx-sec sx-on">' + head + '<div class="mt-1" style="font-weight:800;font-size:1.1rem;color:var(--tx)">Session complete</div><div class="sx-sub mt-1">' + P.ok + ' of ' + P.q.length + ' right</div>' +
       '<div class="grid grid-cols-2 gap-2 mt-3"><div class="sx-stat"><div class="sx-mono">Right</div><div class="sx-n mt-1">' + P.ok + '</div></div><div class="sx-stat"><div class="sx-mono">To revisit</div><div class="sx-n mt-1">' + P.bad + '</div></div></div>' +
       (P.wrong.length ? '<div class="sx-mono mt-4">Missed</div><div class="space-y-1.5 mt-2">' + P.wrong.slice(0, 5).map(function (x) { return '<div class="sx-stat" style="padding:10px 12px;font-size:.8rem;color:var(--tx)">' + E(String(x.q || '').slice(0, 140)) + '<div class="sx-sub mt-1" style="font-size:.72rem">Answer: ' + E(String(x.a || '').slice(0, 120)) + '</div></div>'; }).join('') + '</div>' : '') +
       '<button class="sx-cta mt-4" onclick="sxPrEnd()"><span>Done</span>' + svg('arrow') + '</button></div>';
