@@ -1,5 +1,11 @@
 # Changelog
 
+## Stay signed in (v21)
+- **A saved login is restored even on a slow or briefly offline connection.** The first session check at launch retries network failures (2, 4, 8 s). A revoked login is not retried and goes to sign-in.
+- **No password prompt while that restore runs.** The sign-in watchdogs wait up to 30 s; if the network never answers the student sees "No connection, you are still signed in" with Retry, not the password form.
+- **Keep me signed in on this device** tick on the sign-in form, on by default. Off: the saved login is cleared when the app or tab is closed.
+- Coming back to the app restarts the token refresh timer. Touches attendance tables or functions: no.
+
 ## Zuma context and voice, offline check-in, light theme (v19)
 - **Zuma recognises the screen** from the app's own view name (Home, Study, Results and each Results tab, Attend, Finance, Profile, lecturer), and explains it with real numbers: CGPA, best and lowest semester, last semester's effect, the target and the average still needed.
 - **Zuma speaks in the Android app.** A native Speech plugin uses the phone's own text-to-speech (the WebView has none). Needs a new APK build.

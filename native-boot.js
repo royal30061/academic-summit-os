@@ -65,8 +65,8 @@
     return false;
   }
   function shellUp() { var b = document.getElementById('bnav'); return !!(b && b.querySelector('button') && visible(b)); }
-  function stuck() { return appHidden() && !authRendered(); }
-  function white() { return !authRendered() && !shellUp() && !visible(document.getElementById('as-boot-panel')); }
+  function stuck() { return appHidden() && !authRendered() && !(window.__asRestoring && window.__asRestoring()); }
+  function white() { return !authRendered() && !shellUp() && !visible(document.getElementById('as-boot-panel')); && !(window.__asRestoring && window.__asRestoring()); }
   var INP = 'display:block;width:100%;padding:12px;border-radius:12px;border:1px solid #0d3f2e;background:#0b3527;color:#e7fff5;font-size:14px;margin-bottom:10px;box-sizing:border-box';
   function minAuth(msg) {
     var a = document.getElementById('auth'); if (!a) return;
