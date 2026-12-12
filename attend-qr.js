@@ -288,7 +288,7 @@ function mark(tok) {
     return sb.rpc('qa_mark', { p_token: tok, p_name: m.name, p_matric: m.matric, p_lat: fx ? fx.lat : null, p_lng: fx ? fx.lng : null, p_acc: fx ? fx.acc : null });
   }).then(function (r) {
     var d = r.data || {};
-    if (r.error) { say('Network problem. Try again'); S.busy = false; return loop(); }
+    if (r.error) { say(r.error.__queued ? 'No connection. Saved: it sends when you are back online.' : 'Network problem. Try again'); S.busy = false; return loop(); }
     if (d.ok) return success(d);
     say(WHY[d.reason] || 'Could not mark attendance');
     if (/^(closed|device_used|not_student)$/.test(d.reason)) { stopCam(); return; }

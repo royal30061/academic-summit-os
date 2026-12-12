@@ -204,11 +204,11 @@
   function recallPrompt(c, sec) {
     switch (c.kind) {
       case 'def': return 'In your own words, define "' + c.term + '" and say what it means in this material.';
-      case 'dist': return 'Explain the difference between "' + c.term + '" and the contrast the material draws with it.';
-      case 'cause': return 'Explain the relationship the material draws between "' + c.term + '" and what follows from it.';
+      case 'dist': return 'How is "' + c.term + '" different from what your notes contrast it with? Explain in your own words.';
+      case 'cause': return 'What do your notes say follows from "' + c.term + '", and why? Explain it in your own words.';
       case 'list': return 'Describe the main types or parts of "' + c.term + '" as the material presents them.';
       case 'example': return 'Illustrate "' + c.term + '" with the example the material gives, and say what the example shows.';
-      default: return 'Explain "' + c.term + '" as you understand it, and why it matters in ' + (sec.title || 'this section') + '.';
+      default: return 'What do your notes say about "' + c.term + '"? Explain it in your own words.';
     }
   }
   function maskedSrc(c) {                                  /* hint level 2: the model sentence with its key words blanked */

@@ -1,4 +1,8 @@
-/* Academic Summit - zumatalk.js v1: Zuma talks.
+/* Academic Summit - zumatalk.js v2: Zuma talks, and knows which screen you are on.
+   v2: recognises the screen from the app's own view name (Home, Study, Results and each Results tab, Attend, Finance, Profile, lecturer),
+   explains it with your real numbers (best and lowest semester, target and the average you still need), and speaks in the Android app
+   through the phone's own voice (native Speech plugin) as well as in the browser.
+   v1:
    When the student opens Zuma (the "?" button) he now explains the screen they are on, in plain words, using their REAL data
    (what is due, which course comes first and why, their CGPA), types it as a speech bubble, can read it aloud (off until the student
    taps Read aloud; the choice is remembered), and offers to do the next step for them. Once a day, on the Study screen, he can
@@ -71,45 +75,114 @@ function explain(c, d) {
     return { lines: lines, actions: [] };
   }
   if (c === 'results') {
-    if (typeof d.cgpa === 'number' && isFinite(d.cgpa) && d.cgpa > 0) {
-      lines.push('Your CGPA is ' + d.cgpa.toFixed(2) + ', worked out from the results you saved. Each grade is worth points, from 5 for an A down to 0 for an F, multiplied by the course units.');
-      lines.push('Trajectory shows how each course moved it, and Target tells you what average you need next semester.');
-    } else {
-      lines.push('You have not saved any results yet, so I have nothing to work out your CGPA from.', 'Copy your results page from the school portal and paste it into Upload. Then I can show your trajectory and your risk honestly.');
+    var r = d.res || {}, tab = d.sub || 'trajectory', has = typeof r.cgpa === 'number' && r.cgpa > 0 && (r.sems || []).length;
+    if (!has && tab !== 'upload') {
+      lines.push('You have not saved any results yet, so I have nothing to work out your CGPA from.', 'Copy your results page from the school portal and paste it into Upload. Then I can show your trajectory, your target and your risk honestly.');
       acts.push(sx("zgGo('upload')", 'Open Upload'));
+      return { lines: lines, actions: acts };
+    }
+    if (tab === 'upload') {
+      lines.push('Upload is the quickest way to get your results in: copy the results page from the school portal and paste it here. I read the courses, units and scores, and your CGPA updates.');
+      if (has) lines.push('You already have ' + plural(r.sems.length, 'semester', 'semesters') + ' saved, worth ' + r.units + ' units. Pasting a new semester adds to them.');
+    } else if (tab === 'record') {
+      lines.push('Record lists every semester you saved, with each course, score and grade. It is the source of truth: your CGPA, trajectory and target are all worked out from it.');
+      lines.push('If a number looks wrong anywhere in the app, fix the score here first. You have ' + plural(r.sems.length, 'semester', 'semesters') + ' and ' + plural(r.courses || 0, 'course', 'courses') + ' saved.');
+    } else if (tab === 'target') {
+      lines.push('Target is where you set the CGPA you want, and I work out the average you must hit on the units you have left.');
+      if (typeof r.target === 'number' && r.target > 0) {
+        if (r.req == null) lines.push('You have no units left to take, so your CGPA is final at ' + r.cgpa.toFixed(2) + '.');
+        else if (r.req > 5) lines.push('Your target of ' + r.target.toFixed(2) + ' is out of reach now, even with straight As on the ' + r.left + ' units you have left. The most you can reach is ' + r.best.toFixed(2) + '. A lower target is a goal you can actually chase.');
+        else if (r.req <= 0) lines.push('Your target of ' + r.target.toFixed(2) + ' is already secured. Whatever you score from here, your CGPA stays at or above it.');
+        else lines.push('For a target of ' + r.target.toFixed(2) + ' you need an average of ' + r.req.toFixed(2) + ' on your remaining ' + r.left + ' units. ' + (r.req >= 4.5 ? 'That is demanding: almost all As.' : r.req >= 4 ? 'That is a strong average but within reach.' : 'That is comfortable if you keep your current form.'));
+      } else lines.push('You have not set a target yet. Tap Set my target and choose a CGPA.');
+    } else if (tab === 'detective') {
+      lines.push('Result Detective predicts a semester you are missing, from your first GPA and the CGPA on the portal.');
+      lines.push('It is a prediction, not a record, so it is kept separate from your confirmed results and never changes your real CGPA.');
+    } else {
+      lines.push('Your CGPA is ' + r.cgpa.toFixed(2) + ', worked out from the results you saved. Each grade is worth points, from 5 for an A down to 0 for an F, multiplied by the course units.');
+      if (r.sems.length > 1) {
+        var best = r.sems.slice().sort(function (x, y) { return y.g - x.g; })[0], low = r.sems.slice().sort(function (x, y) { return x.g - y.g; })[0];
+        lines.push('Your best semester is ' + best.name + ' at ' + best.g.toFixed(2) + (low !== best ? ', and your lowest is ' + low.name + ' at ' + low.g.toFixed(2) : '') + '.');
+        if (typeof r.prev === 'number') { var dlt = r.cgpa - r.prev; lines.push('Your last semester ' + (Math.abs(dlt) < 0.005 ? 'did not change your CGPA.' : (dlt > 0 ? 'raised' : 'lowered') + ' it by ' + Math.abs(dlt).toFixed(2) + '.')); }
+      } else lines.push('Add more semesters and I can show how each one moved your CGPA.');
+      if (r.fails) lines.push('You have ' + plural(r.fails, 'failed course', 'failed courses') + ' on record. Those are the first thing to sort out with your department.');
     }
     return { lines: lines, actions: acts };
   }
   if (c === 'home') {
-    lines.push('This is your Home. The green card shows your CGPA from the results you saved, and below it are the things that need you today.');
-    lines.push('Study tells you which course to work on first and why. Attend is where you mark your class.');
-    return { lines: lines, actions: [] };
+    var r2 = d.res || {}, h = d.hub, top = h && h.courses && h.courses[0];
+    lines.push(r2.cgpa > 0 ? 'This is your Home. Your CGPA is ' + r2.cgpa.toFixed(2) + ' from ' + r2.units + ' units, and below it are the things that need you today.' : 'This is your Home. Once you save your results, your CGPA appears here, with the things that need you today below it.');
+    if (top && top.score >= 40) { lines.push(top.act === 'review' ? plural(top.due, 'revision is', 'revisions are') + ' due in ' + top.code + '. That is the best thing to do next.' : top.code + ' needs you: ' + top.why); acts.push(sx("sxDo('" + top.key + "','" + top.act + "')", 'Start it for me')); }
+    else lines.push('Study tells you which course to work on first and why. Attend is where you mark your class.');
+    return { lines: lines, actions: acts };
   }
+  if (c === 'finance') { lines.push('Finance is your money tracker. Set a budget, log each expense as it happens, and see where the month went.'); return { lines: lines, actions: acts }; }
+  if (c === 'profile') { lines.push('This is your profile. Your level, department and university here decide which classes you can mark attendance for, so keep them correct.'); return { lines: lines, actions: acts }; }
+  if (c === 'lecturer') { lines.push('This is your lecturer console. Start a class to get the 5 digit code and Nearby check-in, and your class rep can run it for you if you switch that on. Your classes, with the option to merge two sessions or add names later, are under Roster.'); return { lines: lines, actions: acts }; }
   lines.push('I can explain any screen in this app. Ask me a question below, or tap one of the questions and I will show you the steps.');
   return { lines: lines, actions: [] };
 }
 
 /* ---------- reading the live app ---------- */
-function ctxName() { try { return (W.__zg && W.__zg.ctx && W.__zg.ctx()) || 'any'; } catch (e) { return 'any'; } }
+var VIEWS = { home: 'home', acad: 'results', goal: 'results', att: 'attend', fin: 'finance', study: 'study', plan: 'study', mat: 'study', prof: 'profile', aprof: 'profile', roster: 'lecturer', admin: 'lecturer' };
+function ctxName() {
+  try { if (typeof U !== 'undefined' && U && U.role === 'lecturer' && (typeof view === 'undefined' || view === 'home' || view === 'att')) return 'lecturer'; } catch (e) {}
+  try { if (typeof view !== 'undefined' && VIEWS[view]) return VIEWS[view]; } catch (e) {}
+  try { return (W.__zg && W.__zg.ctx && W.__zg.ctx()) || 'any'; } catch (e) { return 'any'; }
+}
+function subTab() {
+  try {
+    var btns = Array.prototype.filter.call(document.querySelectorAll('#main button'), function (b) { return /^(Trajectory|Upload|Record|Target|Detective)$/.test((b.textContent || '').trim()); });
+    var on = btns.filter(function (b) { var st = W.getComputedStyle(b); return (st.backgroundImage && st.backgroundImage !== 'none') || b.getAttribute('aria-pressed') === 'true' || b.classList.contains('on'); })[0];
+    if (on) return on.textContent.trim().toLowerCase();
+    var t = ((document.getElementById('main') || {}).innerText || '').slice(0, 700);
+    if (/GPA Trajectory/.test(t)) return 'trajectory'; if (/Target Setup|Set my target/.test(t)) return 'target'; if (/Result Detective/.test(t)) return 'detective';
+  } catch (e) {}
+  return '';
+}
 function firstName() { try { return (((typeof U !== 'undefined' && U && (U.name || (U.profile && U.profile.name))) || '') + '').trim().split(/\s+/)[0] || ''; } catch (e) { return ''; } }
+function results() {
+  var o = { sems: [], cgpa: null, units: 0, courses: 0, fails: 0, target: null, req: null, left: 0, best: 0, prev: null };
+  try {
+    if (typeof U === 'undefined' || !U || !U.semesters) return o;
+    var c = typeof cum === 'function' ? cum() : null; o.cgpa = c ? +c.g : null; o.units = c ? c.u : 0;
+    U.semesters.forEach(function (s, i) { var g = typeof semS === 'function' ? semS(s).g : 0; o.sems.push({ name: String(s.name || s.title || s.label || 'semester ' + (i + 1)), g: g }); (s.courses || []).forEach(function (cr) { o.courses++; var sc = parseFloat(cr.score); if (!isNaN(sc) && sc < 40 && !cr.sup) o.fails++; }); });
+    if (U.semesters.length > 1 && typeof gr === 'function') { var u = 0, q = 0; U.semesters.slice(0, -1).forEach(function (s) { (s.courses || []).forEach(function (cr) { if (cr.sup) return; u += +cr.unit; q += cr.unit * gr(cr.score)[1]; }); }); if (u) o.prev = q / u; }
+    var tot = (U.profile && U.profile.totalUnits) || 120; o.left = Math.max(0, tot - o.units); o.target = U.target ? +U.target : null;
+    if (c) { o.best = (c.q + 5 * o.left) / tot; if (o.target && typeof requiredAvg === 'function') o.req = requiredAvg(); }
+  } catch (e) {}
+  return o;
+}
 function data() {
-  var d = { name: firstName(), hub: null, cgpa: null };
+  var d = { name: firstName(), hub: null, res: results(), sub: subTab() };
+  d.cgpa = d.res.cgpa;
   try { if (typeof W.__sxInfo === 'function') d.hub = W.__sxInfo(); } catch (e) {}
-  try { if (typeof cum === 'function') { var c = cum(); d.cgpa = c && c.g != null ? +c.g : null; } } catch (e) {}
   return d;
 }
 
 /* ---------- voice (off until the student taps Read aloud) ---------- */
-var VKEY = 'as_zt_voice', speaking = false;
-function canSpeak() { return !!(W.speechSynthesis && W.SpeechSynthesisUtterance); }
+var VKEY = 'as_zt_voice', speaking = false, NAT, natChecked = false;
+function nat() {
+  if (natChecked) return NAT; natChecked = true; NAT = null;
+  try {
+    var C = W.Capacitor; if (!C || (C.isNativePlatform && !C.isNativePlatform())) return null;
+    if (C.isPluginAvailable && !C.isPluginAvailable('Speech')) return null;
+    NAT = C.registerPlugin ? C.registerPlugin('Speech') : (C.Plugins && C.Plugins.Speech) || null;
+    if (NAT && NAT.addListener) NAT.addListener('end', function () { speaking = false; talkingOn(false); setBtn(); });
+  } catch (e) { NAT = null; }
+  return NAT;
+}
+function canSpeak() { return !!(nat() || (W.speechSynthesis && W.SpeechSynthesisUtterance)); }
 function pickVoice() {
   try { var vs = W.speechSynthesis.getVoices() || [], pref = ['en-NG', 'en-GB', 'en-US', 'en']; for (var i = 0; i < pref.length; i++) { var v = vs.filter(function (x) { return String(x.lang || '').replace('_', '-').indexOf(pref[i]) === 0; })[0]; if (v) return v; } } catch (e) {}
   return null;
 }
-function stopSpeech() { speaking = false; try { if (canSpeak()) W.speechSynthesis.cancel(); } catch (e) {} talkingOn(false); setBtn(); }
+function stopSpeech() { speaking = false; try { var P = nat(); if (P) P.stop(); else if (W.speechSynthesis) W.speechSynthesis.cancel(); } catch (e) {} talkingOn(false); setBtn(); }
 function speak(text) {
   if (!canSpeak() || !text) return false;
   try {
+    var P = nat();
+    if (P) { speaking = true; talkingOn(true); setBtn(); Promise.resolve(P.speak({ text: text, rate: 0.98, pitch: 1.05 })).then(null, function () { speaking = false; talkingOn(false); setBtn(); }); return true; }
     W.speechSynthesis.cancel(); var u = new W.SpeechSynthesisUtterance(text), v = pickVoice();
     if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB';
     u.rate = 0.98; u.pitch = 1.05; u.onend = u.onerror = function () { speaking = false; talkingOn(false); setBtn(); };

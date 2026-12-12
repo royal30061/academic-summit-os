@@ -1,5 +1,13 @@
 # Changelog
 
+## Zuma context and voice, offline check-in, light theme (v19)
+- **Zuma recognises the screen** from the app's own view name (Home, Study, Results and each Results tab, Attend, Finance, Profile, lecturer), and explains it with real numbers: CGPA, best and lowest semester, last semester's effect, the target and the average still needed.
+- **Zuma speaks in the Android app.** A native Speech plugin uses the phone's own text-to-speech (the WebView has none). Needs a new APK build.
+- **Check-in survives a dropped connection.** A code or QR check-in made offline is kept for up to 90 seconds and sent automatically when the connection returns; a Bluetooth one is sent at once instead of within 15 seconds. The offline banner now shows for a few seconds, then goes.
+- **Recall questions** no longer end with a garbled section title.
+- **Light theme:** muted text 3.6:1 -> 6.1:1, borders 1.3:1 -> 1.8:1, input borders 3.5:1, visible edges on cards and Study tiles. Admin sections show their cards flat, without the repeated title.
+- Touches attendance tables or functions: no (client only).
+
 ## Offline attendance specification (v18)
 - **Docs and tests only; no app behaviour changes.** `docs/offline-attendance/` holds the architecture contract, record and reconciliation rules, OpenAPI spec, on-device schema, design tokens, store-account checklist, and a draft server migration that has never been run (kept out of `sql/`).
 - **18 acceptance scenarios** run against a reference engine (`node docs/offline-attendance/reference/run.mjs`, also in `node tests/run.js`). Android and iOS ports must pass the same ones.

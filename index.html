@@ -1038,7 +1038,7 @@ function exportData(){
 async function markAttendance(pin,course,source){
   if(!/^\d{5}$/.test(pin)){showToast(source==='home'?'Enter the 5-digit pin':'Enter the 5-digit code','error');return false;}
   const{data,error}=await sb.rpc('mark_attendance',{p_code:pin});
-  if(error){showToast(error.message,'error');return false;}
+  if(error){if(!error.__queued)showToast(error.message,'error');return false;}
   U.attendance.push({code:data,lecturer:'',date:new Date().toISOString()});
   save();
   const got=String(data||'').toUpperCase().replace(/\s+/g,'');
@@ -3215,7 +3215,7 @@ start=function(){_start63();setTimeout(function(){homeExtras();acadExtras();},25
 <script src="zuma-art.js?v=2708"></script>
 <script src="zuma.js?v=2708"></script>
 <script src="coach.js?v=2708"></script>
-<script src="ui.js?v=2708"></script>
+<script src="ui.js?v=2708"></script><script src="lightfix.js?v=1"></script>
 <script src="polish.js?v=2708"></script>
 <script src="home2.js?v=2708"></script>
 <script src="homefix.js?v=2708"></script>
@@ -3240,10 +3240,10 @@ start=function(){_start63();setTimeout(function(){homeExtras();acadExtras();},25
 <script src="shield.js?v=2708"></script>
 <script src="timertick.js?v=2708"></script>
     <script src="native-location.js?v=2711"></script>
-<script src="attend-qr.js?v=2711"></script>
+<script src="attend-qr.js?v=2712"></script>
 <script src="attend-guard.js?v=2708"></script>
-<script src="go-hooks.js?v=1"></script><script src="attendance-upgrade.js?v=27121"></script>
-<script src="ble.js?v=7"></script>
+<script src="go-hooks.js?v=1"></script><script src="attendance-upgrade.js?v=27122"></script>
+<script src="ble.js?v=8"></script>
 <script src="welcome.js?v=2708"></script>
 <script src="installfix.js?v=2708"></script>
 
@@ -3256,7 +3256,7 @@ start=function(){_start63();setTimeout(function(){homeExtras();acadExtras();},25
 <script src="insights.js?v=2708"></script>
 <script src="homehub.js?v=2708"></script>
 <script src="marks.js?v=2708"></script>
-<script src="zumaguide.js?v=27081"></script><script src="zumatalk.js?v=1"></script>
+<script src="zumaguide.js?v=27082"></script><script src="zumatalk.js?v=2"></script><script src="offline-send.js?v=1"></script>
 <script src="homeswitch.js?v=2708"></script>
 <script src="target2.js?v=2708"></script>
 <script src="studyhub.js?v=2708"></script>
@@ -3272,7 +3272,7 @@ start=function(){_start63();setTimeout(function(){homeExtras();acadExtras();},25
 <script src="ai.js?v=4"></script>
 <script src="profilehub.js?v=1"></script><script src="studydesk.js?v=1"></script>
 <script src="demotefix.js?v=1"></script>
-<script src="learnflow.js?v=8"></script>
+<script src="learnflow.js?v=9"></script>
 <script src="devicefix.js?v=1"></script>
 <script src="teach-persist.js?v=1"></script>
 </html>

@@ -115,6 +115,7 @@ function vis(el) { var r = el.getBoundingClientRect(); return r.width > 0 && r.h
 function firstName() { try { return ((U.name || (U.profile && U.profile.name) || '') + '').trim().split(/\s+/)[0] || ''; } catch (e) { return ''; } }
 function greet() { var h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
 function ctx() {
+  try { if (typeof view !== 'undefined') { var vm = { home: 'home', acad: 'results', goal: 'results', att: 'attend', fin: 'finance', study: 'study', plan: 'study', mat: 'study' }; if (vm[view]) return vm[view]; } } catch (e) {}
   try {
     var m = document.getElementById('main'), t = ((m && (m.innerText || m.textContent)) || '').slice(0, 500);
     if (/Results & Trajectory|GPA Trajectory|CGPA trajectory/i.test(t)) return 'results';

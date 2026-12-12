@@ -1920,9 +1920,12 @@ function bar() {
   }
   return b;
 }
-function sync() { try { bar().style.display = navigator.onLine === false ? 'block' : 'none'; } catch (e) {} }
-W.addEventListener('online', sync); W.addEventListener('offline', sync);
-if (document.body) sync(); else document.addEventListener('DOMContentLoaded', sync);
+var hideT = 0;
+function flash(text, bg, ms) { try { var b = bar(); b.textContent = text; b.style.background = bg; b.style.display = 'block'; clearTimeout(hideT); hideT = setTimeout(function () { b.style.display = 'none'; }, ms); } catch (e) {} }
+W.addEventListener('offline', function () { flash('No connection. Saved data is shown. A check-in you make now is sent when you are back online.', '#b45309', 4000); });
+W.addEventListener('online', function () { flash('Back online', '#047857', 2500); });
+function first() { if (navigator.onLine === false) flash('No connection. Saved data is shown. A check-in you make now is sent when you are back online.', '#b45309', 4000); }
+if (document.body) first(); else document.addEventListener('DOMContentLoaded', first);
 })();
 })();
 

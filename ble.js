@@ -133,14 +133,18 @@
   function queue(m) {
     try { var q = JSON.parse(localStorage.getItem('as_ble_queue') || '[]'); q.push({ m: m, at: Date.now() }); localStorage.setItem('as_ble_queue', JSON.stringify(q.slice(-5))); } catch (e) {}
   }
-  setInterval(function () {
-    if (!navigator.onLine) return;
+  var flushing = false;
+  function flushQueue() {
+    if (!navigator.onLine || flushing) return;
     var q; try { q = JSON.parse(localStorage.getItem('as_ble_queue') || '[]'); } catch (e) { return; }
     q = q.filter(function (x) { return Date.now() - x.at < 85000; });          // server window is 90 s: older ones can only fail
     try { localStorage.setItem('as_ble_queue', JSON.stringify(q)); } catch (e) {}
     if (!q.length) return;
-    rpc('ble_mark', q[0].m).then(function () { q.shift(); localStorage.setItem('as_ble_queue', JSON.stringify(q)); }, function () {});
-  }, 15000);
+    flushing = true;
+    rpc('ble_mark', q[0].m).then(function () { flushing = false; q.shift(); localStorage.setItem('as_ble_queue', JSON.stringify(q)); try { showToast('Attendance marked. Sent automatically.'); } catch (e) {} }, function () { flushing = false; });
+  }
+  setInterval(flushQueue, 5000);
+  if (window.addEventListener) window.addEventListener('online', function () { setTimeout(flushQueue, 300); });
 
   window.ASBle = { reopenWindow: window.ASBleReopenWindow, windowEndsAt: window.ASBleWindowEndsAt, SVC: SVC, available: window.ASBleAvailable, lecturerStart: window.ASBleLecturerStart, repStart: window.ASBleRepStart, lecturerStop: window.ASBleLecturerStop, studentMark: window.ASBleStudentMark };
 })();
