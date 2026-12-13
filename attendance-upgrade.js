@@ -847,7 +847,7 @@ function settings() {
   return Promise.resolve(sb.from('app_settings').select('key,value,num_value')).then(function (r) {
     var m = {}; ((r && r.data) || []).forEach(function (x) { m[x.key] = x; });
     W.__asLocOn = !!(m.geofence_enforced && m.geofence_enforced.value);
-    cache = { at: Date.now(), geo: !!(m.geofence_enforced && m.geofence_enforced.value), accmax: (m.geo_max_accuracy_m && m.geo_max_accuracy_m.num_value) || 150, warn: (m.geo_warn_accuracy_m && m.geo_warn_accuracy_m.num_value) || 50 };
+    cache = { at: Date.now(), optional: !!(m.lecturer_location_optional && m.lecturer_location_optional.value), geo: !!(m.geofence_enforced && m.geofence_enforced.value), accmax: (m.geo_max_accuracy_m && m.geo_max_accuracy_m.num_value) || 150, warn: (m.geo_warn_accuracy_m && m.geo_warn_accuracy_m.num_value) || 50 };
     return cache;
   }, function () { return { geo: false, accmax: 150, warn: 50 }; });
 }
@@ -860,12 +860,16 @@ function usable() {
   var age = Date.now() - LASTFIX.at;
   return (WATCH != null ? age < 600000 : age < 60000) ? { lat: LASTFIX.lat, lng: LASTFIX.lng, acc: LASTFIX.acc } : null;
 }
+function coarse(use) {
+  try { navigator.geolocation.getCurrentPosition(use, function () {}, { enableHighAccuracy: false, maximumAge: 30000, timeout: 8000 }); } catch (e) {}
+}
 function stopWatch() { if (WATCH != null) { try { navigator.geolocation.clearWatch(WATCH); } catch (e) {} WATCH = null; } }
 function prewarm() {
   if (typeof navigator === 'undefined' || !navigator.geolocation || DENIED) return;
   try { if (localStorage.getItem('as_qa_loc') === 'no') return; } catch (e) {}
   WATCH_END = Date.now() + 180000;
   if (WATCH != null) return;
+  coarse(function (p) { var c = p.coords, f = { lat: c.latitude, lng: c.longitude, acc: Math.round(c.accuracy), at: Date.now() }; if (!LASTFIX || f.acc < LASTFIX.acc || Date.now() - LASTFIX.at > 20000) LASTFIX = f; });
   try {
     WATCH = navigator.geolocation.watchPosition(function (p) {
       var c = p.coords, f = { lat: c.latitude, lng: c.longitude, acc: Math.round(c.accuracy), at: Date.now() };
@@ -892,12 +896,13 @@ function fix(ms) {
     if (!navigator.geolocation) { DIAG.err = 'no geolocation support'; return done(null); }
     var best = null, fin = false, id = null, tm = null, t0 = Date.now(), soft = null;
     function end() { if (fin) return; clearTimeout(soft); fin = true; clearTimeout(tm); if (id != null) { try { navigator.geolocation.clearWatch(id); } catch (e) {} } try { localStorage.setItem('as_geo_diag', diagText()); } catch (e) {} done(best); }
+    coarse(function (p) { var c = p.coords; if (!fin && (!best || c.accuracy < best.acc)) { best = { lat: c.latitude, lng: c.longitude, acc: Math.round(c.accuracy) }; DIAG.best = best.acc; if (best.acc <= GOOD) end(); } });
     try {
       id = navigator.geolocation.watchPosition(function (p) {
         var c = p.coords; DIAG.n++; DIAG.offset = Date.now() - p.timestamp;      // recorded for diagnosis only: a wrong phone clock must never block a student
         if (!best || c.accuracy < best.acc) { best = { lat: c.latitude, lng: c.longitude, acc: Math.round(c.accuracy) }; DIAG.best = best.acc; }
         if (best.acc <= GOOD || (Date.now() - t0 >= 4000 && best.acc <= OKACC)) end();
-      }, function (e) { DIAG.err = 'error ' + (e && e.code) + (e && e.code === 1 ? ' (blocked for this site)' : e && e.code === 2 ? ' (position unavailable)' : e && e.code === 3 ? ' (timed out)' : ''); end(); }, { enableHighAccuracy: true, maximumAge: 0, timeout: ms });
+      }, function (e) { DIAG.err = 'error ' + (e && e.code) + (e && e.code === 1 ? ' (blocked for this site)' : e && e.code === 2 ? ' (position unavailable)' : e && e.code === 3 ? ' (timed out)' : ''); if (e && e.code === 1) end(); }, { enableHighAccuracy: true, maximumAge: 0, timeout: ms });
       tm = setTimeout(end, ms); soft = setTimeout(function () { if (best && best.acc <= OKACC) end(); }, 4000);
     } catch (e) { DIAG.err = 'exception'; end(); }
   });
@@ -909,7 +914,7 @@ function ask(opts) {            // opts: {title, body, retry, cont, cancel} -> r
     var ov = document.createElement('div'); ov.id = 'ar-ov';
     ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;padding:12px';
     ov.innerHTML = '<div class="card p-5 space-y-3" style="width:100%;max-width:420px"><div class="font-extrabold">' + E(opts.title) + '</div><p class="text-xs" style="color:var(--mut)">' + E(opts.body) + '</p>' + (opts.detail && debugOn() ? '<p class="text-[10px]" style="color:var(--mut)">' + E(opts.detail) + '</p>' : '') +
-      '<button class="btn w-full" data-k="retry">Retry location</button>' + (opts.cont ? '<button class="btn2 w-full" data-k="continue">Continue anyway</button>' : '') + '<button class="btn2 w-full" data-k="cancel">Cancel</button></div>';
+      '<button class="btn w-full" data-k="retry">Retry location</button>' + (opts.cont ? '<button class="btn2 w-full" data-k="continue">' + E(opts.contLabel || 'Continue anyway') + '</button>' : '') + '<button class="btn2 w-full" data-k="cancel">Cancel</button></div>';
     ov.addEventListener('click', function (e) { var k = e.target && e.target.getAttribute && e.target.getAttribute('data-k'); if (e.target === ov) k = 'cancel'; if (!k) return; ov.remove(); res(k); });
     document.body.appendChild(ov);
   });
@@ -945,22 +950,25 @@ function lockUI(sec) {
   })(Math.min(sec, 120));
 }
 W.__asQuickFix = function () { if (W.__asLocOn === false) return Promise.resolve(null); return quickFix(1500).then(function (f) { return f ? { lat: f.lat, lng: f.lng, acc: f.acc } : null; }); };
+W.__asLecLoc = settings;
 W.__asGeo = { locate: locate, prewarm: prewarm, diagText: diagText, _fix: function (f) { fixImpl = f; }, _ask: function (f) { askImpl = f; } };
 if (typeof document === 'undefined') return;
 
 if (typeof sb === 'undefined' || !sb || !sb.rpc) return;
 var prev = sb.rpc;
 /* lecturer starting a class with the range check ON: wait up to 20 s for a real fix and explain what to do if there is none */
-async function lecLocate(args) {
+async function lecLocate(args, optional) {
   W.showToast && toast('Getting your location. This can take up to 20 seconds...');
   OKACC = 100; GOOD = 50;
-  var fx = await fix(20000);
-  for (var i = 0; i < 4; i++) {
+  var fx = usable();
+  if (!(fx && fx.acc <= 100)) fx = await fix(12000);
+  for (var i = 0; i < 2; i++) {
     if (fx && fx.acc <= 100) return fx;                                 // the server needs the lecturer's own reading within 100 m
-    var k = await ask(fx ? { title: 'GPS is too weak to set the class range', body: 'Your location is only accurate to about ' + fx.acc + ' m. Step near a window or outside the door, then retry.', cont: false }
-                         : { title: 'No location received', body: 'Turn on location, and allow this site to use it: Browser menu, Settings, Site settings, Location, then allow academic-summit.com.ng. Then retry.', cont: false, detail: diagText() });
+    var k = await ask(fx ? { title: 'GPS is too weak to set the class range', body: 'Your location is only accurate to about ' + fx.acc + ' m. Step near a window or outside the door, then retry.', cont: optional, contLabel: 'Start without location check' }
+                         : { title: 'No location received', body: 'Turn on location, and allow this site to use it: Browser menu, Settings, Site settings, Location, then allow academic-summit.com.ng. Then retry.', cont: optional, contLabel: 'Start without location check', detail: diagText() });
     if (k === 'cancel') return null;
-    var again = await fix(20000); if (again && (!fx || again.acc < fx.acc)) fx = again;
+    if (k === 'continue') return { none: true };
+    var again = await fix(12000); if (again && (!fx || again.acc < fx.acc)) fx = again;
   }
   return fx && fx.acc <= 100 ? fx : null;
 }
@@ -968,8 +976,10 @@ sb.rpc = function (name, args) {
   if (name === 'start_session' || name === 'qa_open') {
     if (args && args.p_lat != null) return prev.apply(sb, arguments);
     return settings().then(function (st) {
-      if (!st.geo) return prev.call(sb, name, args);
-      return lecLocate(args || {}).then(function (fx) {
+      W.__asLocSkip = !!(st.geo && st.optional && localStorage.getItem('as_lec_loc') === 'off');
+      if (!st.geo || W.__asLocSkip) return prev.call(sb, name, args);
+      return lecLocate(args || {}, st.optional).then(function (fx) {
+        if (fx && fx.none) { W.__asLocSkip = true; return prev.call(sb, name, args); }
         if (!fx) return { data: null, error: { message: 'Cancelled. A class needs a location while the range check is on.' } };
         return prev.call(sb, name, Object.assign({}, args, { p_lat: fx.lat, p_lng: fx.lng, p_acc: fx.acc }));
       });
@@ -987,7 +997,8 @@ sb.rpc = function (name, args) {
       });
     };
     if (!st.geo) return go(args);                                   // range check OFF: no location, no waiting, no prompts
-    return locate(args || {}, st).then(function (fx) {
+    var need = st.optional ? Promise.resolve(prev.call(sb, 'att_location_needed')).then(function (r) { return !(r && r.data === false); }, function () { return true; }) : Promise.resolve(true);
+    return need.then(function (yes) { return yes ? locate(args || {}, st) : { none: true }; }).then(function (fx) {
       if (!fx) return { data: null, error: { message: 'Cancelled.' } };
       if (fx.none) return go(args);                                    // nothing to send: the server will say what it needs
       return go(Object.assign({}, args, { p_lat: fx.lat, p_lng: fx.lng, p_acc: fx.acc }));
