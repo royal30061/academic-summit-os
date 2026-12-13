@@ -42,7 +42,7 @@ function bestFix(maxMs, goodAcc) {
         var c = p.coords;
         if (!best || c.accuracy < best.acc) best = { lat: c.latitude, lng: c.longitude, acc: Math.round(c.accuracy) };
         if (best.acc <= goodAcc) end();
-      }, function () { end(); }, { enableHighAccuracy: true, maximumAge: 0, timeout: maxMs });
+      }, function (e) { if (e && e.code === 1) end(); }, { enableHighAccuracy: true, maximumAge: 0, timeout: maxMs });
       tm = setTimeout(end, maxMs);
     } catch (e) { end(); }
   });

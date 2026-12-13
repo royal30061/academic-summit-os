@@ -902,12 +902,14 @@ function fix(ms) {
         var c = p.coords; DIAG.n++; DIAG.offset = Date.now() - p.timestamp;      // recorded for diagnosis only: a wrong phone clock must never block a student
         if (!best || c.accuracy < best.acc) { best = { lat: c.latitude, lng: c.longitude, acc: Math.round(c.accuracy) }; DIAG.best = best.acc; }
         if (best.acc <= GOOD || (Date.now() - t0 >= 4000 && best.acc <= OKACC)) end();
-      }, function (e) { DIAG.err = 'error ' + (e && e.code) + (e && e.code === 1 ? ' (blocked for this site)' : e && e.code === 2 ? ' (position unavailable)' : e && e.code === 3 ? ' (timed out)' : ''); if (e && e.code === 1) end(); }, { enableHighAccuracy: true, maximumAge: 0, timeout: ms });
+      }, function (e) { DIAG.err = 'error ' + (e && e.code) + (e && e.code === 1 ? ' (blocked for this site)' : e && e.code === 2 ? ' (position unavailable)' : e && e.code === 3 ? ' (timed out)' : ''); if (e && (e.code === 1 || /permission/i.test(e.message || ''))) end(); }, { enableHighAccuracy: true, maximumAge: 0, timeout: ms });
       tm = setTimeout(end, ms); soft = setTimeout(function () { if (best && best.acc <= OKACC) end(); }, 4000);
     } catch (e) { DIAG.err = 'exception'; end(); }
   });
 }
 function ask(opts) {            // opts: {title, body, retry, cont, cancel} -> resolves 'retry' | 'continue' | 'cancel'
+  if (W.Capacitor && W.Capacitor.isNativePlatform && W.Capacitor.isNativePlatform() && /browser|this site/.test(opts.body))
+    opts.body = 'Turn on your phone Location. Then open Settings, Apps, Academic Summit, Permissions, Location: allow it and turn on Use precise location. Then retry.';
   if (askImpl) return askImpl(opts);
   return new Promise(function (res) {
     var old = document.getElementById('ar-ov'); if (old) old.remove();
@@ -922,7 +924,8 @@ function ask(opts) {            // opts: {title, body, retry, cont, cancel} -> r
 /* pure-ish: get a usable fix, warning the student when the signal is weak */
 async function locate(args, st) {
   GOOD = Math.min(st.warn || GOOD, 50); OKACC = st.accmax || 150;
-  var fx = args.p_lat != null ? { lat: args.p_lat, lng: args.p_lng, acc: Math.round(args.p_acc == null ? 9999 : args.p_acc) } : (usable() || await fix(10000));
+  var early = usable();
+  var fx = args.p_lat != null ? { lat: args.p_lat, lng: args.p_lng, acc: Math.round(args.p_acc == null ? 9999 : args.p_acc) } : (early && early.acc <= OKACC ? early : (await fix(10000) || early));
   for (var tries = 0; tries < 3; tries++) {
     if (fx && fx.acc <= OKACC) return fx;                              // usable evidence: send it, no questions asked
     if (Date.now() < skipUntil) return fx || { none: true };           // they already chose to continue a moment ago
