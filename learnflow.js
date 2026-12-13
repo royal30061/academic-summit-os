@@ -332,6 +332,16 @@
     var pickIn = shuffle(items, R).slice(0, 3), out = shuffle(others, R)[0];
     return mk('list', 'Which of these is NOT listed under "' + c.term + '" in your material?', out, pickIn, 'Your material lists: "' + c.src + '"', c, p.sec, R, null);
   }
+  /* Questions that are noise in any subject. */
+  function junkQ(q) {
+    var stem = String(q.stem || ''), quoted = (stem.match(/["\u201c]([\s\S]*)["\u201d]/) || [])[1] || '';
+    if (/\?|\b\d{1,2}\/\d{1,2}\/|\b(?:university press|publishers|pp\.\s*\d)|https?:|www\.|\(_{3,}\)|\s[B-D][.)]\s/i.test(quoted)) return true;   /* a question, date stamp or reference copied from the notes */
+    var weak = /^(?:if|when|where|there|this|that|these|those|they|their|he|she|his|her|it|its|we|you|your|such|every|some|only|just|for|in|of|on|and|but|so|as|what|how|why|which|who|even|fact|way|main|being\b)/i;
+    var terms = q.type === 'term' ? (q.options || []) : [(stem.match(/defines?\s+["\u201c]([^"\u201d]+)/i) || [])[1] || ''];
+    if (terms.some(function (t) { return weak.test(String(t).trim()); })) return true;                                                           /* "If you" is not a term */
+    return (q.options || []).some(function (x) { return /[A-Za-z]{22,}/.test(x); });                                                            /* words glued together */
+  }
+
   function buildMCQ(secs, count, rnd, o) {
     o = o || {}; var all = o.pool || secs, R = rnd || Math.random, P = prep(all), weak = o.weak || {};
     var cands = [], defs = [], lists = [];
@@ -347,7 +357,7 @@
     var seenSrc = {}; cands.forEach(function (p) { seenSrc[p.c.src] = 1; });
     var sents = []; secs.forEach(function (sec) { sec.sents.forEach(function (s) { if (!seenSrc[s] && goodSentence(s) && words(s) >= 9 && words(s) <= 40) sents.push({ s: s, sec: sec }); }); });
     var qs = [], usedStem = {}, usedSrc = {}, turn = 0;
-    function take(q, src) { if (!q) return false; var k = q.stem.toLowerCase(); if (usedStem[k] || usedSrc[src]) return false; usedStem[k] = 1; usedSrc[src] = 1; qs.push(q); return true; }
+    function take(q, src) { if (!q || junkQ(q)) return false; var k = q.stem.toLowerCase(); if (usedStem[k] || usedSrc[src]) return false; usedStem[k] = 1; usedSrc[src] = 1; qs.push(q); return true; }
     queue.forEach(function (p) {
       if (qs.length >= count) return;
       var c = p.c, order = c.kind === 'def' ? (turn % 2 ? ['term', 'desc', 'cloze'] : ['desc', 'term', 'cloze']) : c.kind === 'list' ? ['list', 'cloze'] : ['cloze'];
@@ -849,11 +859,14 @@
 
   /* A past-question paper with "ANSWER: B" lines is used as it is: real questions, the paper's own answers, no AI. */
   function pastQuestions(text) {
-    var re = /(?:^|\s)\d{1,3}\s*\.\s*((?:(?!ANSWER)[\s\S]){8,400}?)\s+A\s*[.)]\s+((?:(?!ANSWER)[\s\S]){1,220}?)\s+B\s*[.)]\s+((?:(?!ANSWER)[\s\S]){1,220}?)\s+C\s*[.)]\s+((?:(?!ANSWER)[\s\S]){1,220}?)\s+D\s*[.)]\s+((?:(?!ANSWER)[\s\S]){1,220}?)\s+ANSWER\s*[:\-]?\s*([A-D])\b/g, out = [], seen = {}, m;
+    /* A. or (a) or a)  ...  then ANSWER: B, Answer - b or Ans: (b) */
+    var END = '(?!\\bAns(?:wer)?\\s*[:\\-])', gap = '((?:' + END + '[\\s\\S]){1,220}?)', opt = function (l) { return '\\s+\\(?' + l + '\\s*[.)]\\s+'; };
+    var re = new RegExp('(?:^|\\s)\\d{1,3}\\s*[.)]\\s*((?:' + END + '[\\s\\S]){8,400}?)' + opt('A') + gap + opt('B') + gap + opt('C') + gap + opt('D') + gap +
+      '\\s+Ans(?:wer)?\\s*[:\\-]\\s*\\(?([A-D])(?![A-Za-z])', 'gi'), out = [], seen = {}, m;
     var tidy = function (s) { return s.replace(/\s+/g, ' ').trim(); };
     while ((m = re.exec(String(text || '')))) {
       var stem = tidy(m[1]); if (seen[stem]) continue; seen[stem] = 1;
-      out.push({ stem: stem, options: [tidy(m[2]), tidy(m[3]), tidy(m[4]), tidy(m[5])], key: 'ABCD'.indexOf(m[6]) });
+      out.push({ stem: stem, options: [tidy(m[2]), tidy(m[3]), tidy(m[4]), tidy(m[5])], key: 'ABCD'.indexOf(m[6].toUpperCase()) });
     }
     return out;
   }
