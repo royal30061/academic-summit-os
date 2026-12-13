@@ -174,11 +174,21 @@ function mount() {
   try { m.innerHTML = render(); startTick(); } catch (e) { try { console.error('homehub', e); } catch (_) {} }
 }
 function paint() { mount(); }
+/* v23-one-home: the old chain still runs (the Attend screen takes its code card from it), but only the new dashboard is shown. */
+if (typeof V !== 'undefined' && has(V.home)) {
+  var _homeHH = V.home;
+  V.home = function () {
+    var old = _homeHH.apply(this, arguments);
+    if (!HHon()) return old;
+    try { var h = render(); startTick(); return h; }
+    catch (e) { try { console.error('homehub', e); } catch (_) {} return old; }
+  };
+}
 if (typeof go === 'function') {
   var _goHH = go;
   go = function (v) {
     var r = _goHH.apply(this, arguments);
-    try { if (v === 'home' && HHon()) { clearTimeout(MT); MT = setTimeout(mount, 80); } else stopTick(); } catch (e) {}
+    try { if (v === 'home' && HHon()) { clearTimeout(MT); MT = setTimeout(function () { var m = document.getElementById('main'); if (m && !m.querySelector('[data-hh]')) mount(); }, 80); } else stopTick(); } catch (e) {}
     return r;
   };
 }

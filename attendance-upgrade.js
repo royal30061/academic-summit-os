@@ -1659,7 +1659,7 @@ W.AS_afterGo(function (v) {
         flags().then(function (f) { if (f.server && !f.first_visit_done) { firstDropNow = true; FL.first_visit_done = true; Promise.resolve(sb.rpc('mark_first_visit')).then(function () {}, function () {}); setTimeout(function () { W.go('att'); toast('Welcome! Mark your first class here.'); }, 150); } });
       }
       if (v === 'att') flags().then(function (f) { if (f.server && f.first_visit_done && !f.glow_seen && !firstDropNow) { FL.glow_seen = true; Promise.resolve(sb.rpc('mark_glow_seen')).then(function () {}, function () {}); var b = document.querySelector('.bn[data-n="att"]'); if (b) b.classList.remove('as-glow'); } });
-      setTimeout(decorate, 450); setTimeout(decorate, 1400); setTimeout(glow, 700);
+      decorate(); setTimeout(decorate, 450); setTimeout(decorate, 1400); setTimeout(glow, 700);
     }
   } catch (e) {}
 });
