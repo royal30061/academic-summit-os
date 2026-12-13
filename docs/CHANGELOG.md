@@ -1,5 +1,11 @@
 # Changelog
 
+## Hotfix: syntax error and developer popup (v22)
+- **Fixed a syntax error in `native-boot.js`** left by v21 (a stray `;` in `white()`). It made that file fail to load, which showed an error badge and switched off the sign-in safety net.
+- **Students no longer see developer error details.** The error badge now appears only for the owner (admin Debug switch, or `?debug=1`; `?debug=0` turns it off), not automatically in the Android app.
+- **New test:** every script in the app and every inline script in `index.html` must parse, so one stray character can no longer reach phones.
+- Touches attendance tables or functions: no.
+
 ## Stay signed in (v21)
 - **A saved login is restored even on a slow or briefly offline connection.** The first session check at launch retries network failures (2, 4, 8 s). A revoked login is not retried and goes to sign-in.
 - **No password prompt while that restore runs.** The sign-in watchdogs wait up to 30 s; if the network never answers the student sees "No connection, you are still signed in" with Retry, not the password form.
