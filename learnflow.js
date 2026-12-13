@@ -847,6 +847,23 @@
     paint(bar('Writing your questions', 'AI help', 'modes') + '<div class="lf-card" style="text-align:center"><div class="lf-h">Writing questions from your notes...</div><p class="lf-sub" style="margin-top:8px">This usually takes 5 to 20 seconds. If the AI is busy you get the basic questions instead.</p><div class="lf-prog"><i style="width:60%"></i></div></div>');
   }
 
+  /* A past-question paper with "ANSWER: B" lines is used as it is: real questions, the paper's own answers, no AI. */
+  function pastQuestions(text) {
+    var re = /(?:^|\s)\d{1,3}\s*\.\s*((?:(?!ANSWER)[\s\S]){8,400}?)\s+A\s*[.)]\s+((?:(?!ANSWER)[\s\S]){1,220}?)\s+B\s*[.)]\s+((?:(?!ANSWER)[\s\S]){1,220}?)\s+C\s*[.)]\s+((?:(?!ANSWER)[\s\S]){1,220}?)\s+D\s*[.)]\s+((?:(?!ANSWER)[\s\S]){1,220}?)\s+ANSWER\s*[:\-]?\s*([A-D])\b/g, out = [], seen = {}, m;
+    var tidy = function (s) { return s.replace(/\s+/g, ' ').trim(); };
+    while ((m = re.exec(String(text || '')))) {
+      var stem = tidy(m[1]); if (seen[stem]) continue; seen[stem] = 1;
+      out.push({ stem: stem, options: [tidy(m[2]), tidy(m[3]), tidy(m[4]), tidy(m[5])], key: 'ABCD'.indexOf(m[6]) });
+    }
+    return out;
+  }
+  function pastQuiz(list, want, sec) {
+    return shuffle(list).slice(0, want).map(function (q, i) {
+      return { type: 'ai', past: true, stem: q.stem, options: q.options, from: [null, null, null, null], key: q.key,
+        explanation: 'This is the answer marked in your past question paper.', concept: q.stem.slice(0, 60), conceptId: 'past' + i, section: sec.idx, sectionTitle: 'Past questions' };
+    });
+  }
+
   function startQuiz(short, sectionOnly, weakOnly) {
     var sec = LF.secs[LF.section], scope = sectionOnly ? [sec] : LF.secs; if (!sec) { LF.isOpen = true; LF.view = 'modes'; render(); return toast('Nothing to quiz yet.'); }
     var want = weakOnly ? 10 : short ? Math.max(5, Math.min(10, LF.settings.count)) : LF.settings.count;
@@ -860,6 +877,8 @@
         notice: qs.length < want ? 'Only ' + qs.length + ' good questions could be built from this material, so the exam is shorter.' : '' };
       LF.mode = 'quiz'; LF.view = 'quiz'; persist(); render();
     }
+    var paper = weakOnly ? [] : pastQuestions((matStore()[findKey(LF.course)] || {}).text);
+    if (paper.length >= 5) return launchQuiz(pastQuiz(paper, want, sec));
     var wantAI = !weakOnly && W.AI && W.AI.ask && aiState() !== 'no';
     if (!wantAI) return launchQuiz(offline);
     function runAI() {

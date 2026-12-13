@@ -49,7 +49,7 @@ module.exports = async function () {
   T('first save succeeds and keeps every word', r1.ok && !r1.truncated && JSON.parse(store[key])['POS 213'].words === smart.words);
   const r2 = h.saveExtractedText('POS 213', smart.text);
   T('the same PDF added again is not appended twice', r2.ok && r2.duplicate === true && JSON.parse(store[key])['POS 213'].words === smart.words);
-  const big = ('Word ' + 'alpha beta gamma delta epsilon. ').repeat(14000);
+  const big = ('Word ' + 'alpha beta gamma delta epsilon. ').repeat(20000);
   const r3 = h.saveExtractedText('POS 215', big);
   T('over-limit text is cut but the loss is reported with a word count', r3.ok && r3.truncated && r3.lostWords > 0);
   const hf = boot(true, fakeDoc(j)); hf.full = true;

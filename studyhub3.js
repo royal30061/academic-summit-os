@@ -283,7 +283,7 @@ function loadPdfLib() {
     s.onerror=function(){reject(new Error('PDF reader could not load.'));}; document.head.appendChild(s);
   });
 }
-var MAX_PAGES = 200, TEXT_CAP = 250000, THIN_WORDS = 15;
+var MAX_PAGES = 200, TEXT_CAP = 600000, THIN_WORDS = 15;
 /* Reads a PDF with StudyEngine's page reconstruction (lines, headings, table cells, running headers removed) when it is loaded, and falls back
    to plain joining only if it is not. Resolved at call time because studyengine.js loads after this file. Also reports how good the text is,
    so the student can see it BEFORE it feeds practice questions. */
@@ -354,10 +354,43 @@ function reportSave(res, name) {
   if(res.truncated) return toast('Saved, but this course now holds more than the limit. The last '+res.lostWords+' words were left out. Split the material across courses to keep all of it.','warning');
   toast((name ? name+': ' : '')+'notes are ready for practice ('+res.words+' words).');
 }
+/* PowerPoint and Word: only their text is read, for practice. The file itself is not kept. */
+function loadZip() {
+  return new Promise(function (ok, no) {
+    if (W.JSZip) return ok(W.JSZip);
+    var s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+    s.onload = function () { ok(W.JSZip); }; s.onerror = function () { no(new Error('check your connection')); }; document.head.appendChild(s);
+  });
+}
+async function officeText(blob, name) {
+  var zip = await (await loadZip()).loadAsync(await blob.arrayBuffer()), slides = /\.pptx$/i.test(name), p = slides ? 'a' : 'w';
+  var files = Object.keys(zip.files).filter(function (f) { return slides ? /^ppt\/slides\/slide\d+\.xml$/.test(f) : f === 'word/document.xml'; })
+    .sort(function (a, b) { return parseInt(a.replace(/\D/g, ''), 10) - parseInt(b.replace(/\D/g, ''), 10); });
+  var out = [];
+  for (var i = 0; i < files.length; i++) {
+    var xml = new DOMParser().parseFromString(await zip.files[files[i]].async('string'), 'application/xml');
+    var lines = Array.prototype.map.call(xml.getElementsByTagName(p + ':p'), function (par) {
+      return Array.prototype.map.call(par.getElementsByTagName(p + ':t'), function (t) { return t.textContent; }).join('').trim();
+    }).filter(Boolean);
+    out.push(lines.join('\n'));
+  }
+  return out.join('\n\n');
+}
+W.__officeText = officeText;
+async function uploadOffice(file, code) {
+  if (file.size > 25 * 1024 * 1024) return toast('Files must be 25 MB or smaller.', 'error');
+  try {
+    toast('Reading ' + file.name + '...');
+    var text = await officeText(file, file.name);
+    if (words(text) < 30) return toast('This file has too little text to practise from.', 'warning');
+    reportSave(saveExtractedText(code, text), file.name);
+  } catch (e) { toast('Could not read this file: ' + (e.message || e), 'error'); }
+}
 async function uploadPdf(input) {
   var file=input && input.files && input.files[0], code=currentCourseCode(), owner=uidValue();
   if(!file)return;
-  if(!code)return toast('Open a course before adding a PDF.','error');
+  if(!code)return toast('Open a course before adding a file.','error');
+  if(/\.(pptx|docx)$/i.test(file.name))return uploadOffice(file,code);
   if(file.type!=='application/pdf' && !/\.pdf$/i.test(file.name))return toast('Choose a PDF document.','error');
   if(file.size>25*1024*1024)return toast('PDFs must be 25 MB or smaller.','error');
   if(!owner)return toast('Sign in again before saving course materials.','error');
@@ -438,7 +471,7 @@ function addPdfPanel() {
   var sec=note.closest('.sx-sec'); if(!sec || document.getElementById('as3-pdf-library'))return;
   var c=document.createElement('div'); c.className='as3-pdf-box';
   c.innerHTML='<div class="flex items-center justify-between gap-2"><div><b class="text-sm">Course document library</b><p class="text-xs text-slate-500 mt-1">Keep the original PDFs, not just extracted text.</p></div><span class="sx-pill">Persistent</span></div>'+
-    '<label class="lbl block mt-3">Add lecture PDF</label><input id="as3-pdf-input" type="file" accept="application/pdf,.pdf" class="inp mt-1">'+
+    '<label class="lbl block mt-3">Add lecture PDF, PowerPoint or Word</label><input id="as3-pdf-input" type="file" accept="application/pdf,.pdf,.pptx,.docx" class="inp mt-1">'+
     '<p class="text-[10px] text-slate-500 mt-2">Saved in this app on this device. When cloud storage is configured, it also syncs to your account.</p>'+
     '<div id="as3-pdf-library" class="mt-2"><p class="text-xs text-slate-500">Loading saved PDFs…</p></div>';
   sec.appendChild(c);
