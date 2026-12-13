@@ -127,13 +127,16 @@
     });
     flush(); return blocks;
   }
-  var MINW = 160, MAXW = 520, MAX_SECTIONS = 40, segCache = {};
+  var MINW = 160, MAXW = 520, MAX_SECTIONS = 200, segCache = {};
   function segment(text, key) {
     var sig = (key || '') + ':' + String(text || '').length + ':' + hashStr(text);
     if (segCache[sig]) return segCache[sig];
     var blocks = parseBlocks(text), secs = [], cur = [], cw = 0, head = '';
     var close = function () { if (cur.length) { secs.push(mkSec(secs.length, cur, head)); cur = []; cw = 0; head = ''; } };
-    blocks.forEach(function (b) {
+    var FRONT = /\bISBN\b|all rights reserved|catalogu(?:ing|e)[- ]in[- ]publication|british library|library of congress|imprimi potest|imprimatur|typeset by|first published|no part of this publication/i;
+    var early = Math.ceil(blocks.length * 0.08);
+    blocks.forEach(function (b, at) {
+      if (b.t !== 'h' && at < early && FRONT.test(b.s)) { head = ''; return; }
       if (b.t === 'h') { if (cw >= MINW) close(); if (!head) head = b.s; return; }
       var w = words(b.s);
       if (cw >= MAXW && secs.length < MAX_SECTIONS - 1) close();
@@ -785,7 +788,7 @@
   function aiPickSections(scope) {
     var pool = scope.filter(function (x) { return x && x.words >= 60; }); if (!pool.length) pool = scope.slice(0, 1);
     var pick = [], k = Math.min(6, pool.length), step = pool.length / k;
-    for (var i = 0; i < k; i++) pick.push(pool[Math.floor(i * step)]);
+    for (var i = 0; i < k; i++) pick.push(pool[Math.floor((i + Math.random()) * step)] || pool[pool.length - 1]);
     var per = Math.min(AI_PER_SEC, Math.floor(AI_MAX_CHARS / pick.length)), out = [];
     pick.forEach(function (x) {
       var t = x.text.replace(/\s+/g, ' ').trim(); if (t.length > per) { t = t.slice(0, per); var cut = t.lastIndexOf('. '); if (cut > per * 0.5) t = t.slice(0, cut + 1); }
@@ -802,9 +805,12 @@
       '"answer" is the index 0 to 3 of the correct option. "section" is the section number below.\n\nNOTES\n' +
       blocks.map(function (b, i) { return '[Section ' + (i + 1) + ': ' + b.title + ']\n' + b.text; }).join('\n\n');
   }
+  function aiSalvage(t) {
+    return (t.match(/\{[^{}]*"stem"[^{}]*\}/g) || []).map(function (m) { try { return JSON.parse(m); } catch (e) { return null; } }).filter(Boolean);
+  }
   function aiParse(text) {
-    var t = String(text || '').replace(/```(?:json)?/gi, ''), a = t.indexOf('{'), z = t.lastIndexOf('}'); if (a < 0 || z <= a) return [];
-    try { var d = JSON.parse(t.slice(a, z + 1)); return Array.isArray(d) ? d : (d && d.questions) || []; } catch (e) { return []; }
+    var t = String(text || '').replace(/```(?:json)?/gi, ''), a = t.indexOf('{'), z = t.lastIndexOf('}'); if (a < 0 || z <= a) return aiSalvage(t);
+    try { var d = JSON.parse(t.slice(a, z + 1)); return Array.isArray(d) ? d : (d && d.questions) || []; } catch (e) { return aiSalvage(String(text || '')); }
   }
   function aiValidate(arr, blocks) {
     var notes = normTxt(blocks.map(function (b) { return b.text; }).join(' ')), out = [], seen = {};
@@ -829,7 +835,7 @@
     return W.AI.ask(aiPrompt(blocks, want), 'quiz').then(function (r) {
       if (!r || !r.ok) return { ok: false, message: r && r.message, reason: r && r.reason };
       var qs = aiValidate(aiParse(r.text), blocks);
-      return { ok: qs.length >= 5, questions: qs.slice(0, want), provider: r.provider, got: qs.length };
+      return { ok: qs.length >= 3, questions: qs.slice(0, want), provider: r.provider, got: qs.length };
     }, function () { return { ok: false }; });
   }
   function askBox(title, msg, yes, no, fn) {
@@ -860,7 +866,7 @@
       LF.view = 'gen'; render(); var my = (LF.genId = Date.now());
       genAI(scope, want).then(function (r) {
         if (LF.genId !== my || !LF.isOpen || LF.view !== 'gen') return;                       // the student went back: drop it
-        if (r.ok) return launchQuiz(r.questions, { ai: true, provider: r.provider });
+        if (r.ok) return launchQuiz(r.questions.concat(offline).slice(0, Math.max(want, r.questions.length)), { ai: true, provider: r.provider });
         launchQuiz(offline); toast(offline.length ? 'AI help is busy, so these are the basic questions.' : (r.message || 'AI help is not available right now.'));
       });
     }

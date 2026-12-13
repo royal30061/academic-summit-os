@@ -499,6 +499,7 @@ function fromSentence(s, head, list) {
   }
 }
 function fromTerm(term, text, head, list, srcLine) {
+  term = String(term || '').replace(/^[^A-Za-z0-9("']+/, '');
   term = stripEnd(term).replace(/^[\u2022\-*\s]+/, '');
   if (!term || words(term) > 7 || BAD_TERM.test(term) || /^\d+\.?$/.test(term) || /[?!]$/.test(term)) return;
   var numeric = /^\d{3,4}(?:\s*[-\u2013]\s*\d{1,4})?\b|^\d{1,2}(?:st|nd|rd|th)?\s+(?:c\.|century)|^(?:Oct|Nov|Dec|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep)\w*\s+\d{4}/i.test(term);
