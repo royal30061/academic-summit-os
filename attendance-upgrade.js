@@ -1840,14 +1840,14 @@ W.deleteRoster = async function () {
 function hideDanger() {
   delOn().then(function (on) {
     var cs = document.querySelectorAll('#main .card');
-    Array.prototype.forEach.call(cs, function (c) { var f = c.firstElementChild; if (f && /^Danger zone/.test((f.textContent || '').trim())) c.style.display = on ? '' : 'none'; });
+    Array.prototype.forEach.call(cs, function (c) { var f = c.firstElementChild; if (f && /^Danger zone/.test((f.textContent || '').trim())) c.style.display = 'none'; });
   });
 }
 /* ---- lecturer: delete button on a class in Records ---- */
 var ro = W.recOpen;
 if (typeof ro === 'function') W.recOpen = async function (id) {
   await ro.apply(this, arguments);
-  if (!(await delOn())) return;
+  return; /* v24: classes are deleted from the Roster list, where they can be restored */
   var c = document.querySelector('#rec-list .card'); if (!c || c.querySelector('[data-del]')) return;
   var b = document.createElement('button'); b.className = 'btn2 w-full'; b.style.color = '#e11d48'; b.setAttribute('data-del', '1'); b.textContent = 'Delete this class';
   b.onclick = async function () { if (!confirm('Delete this class and all its attendance records? This cannot be undone.')) return; if (await doDelete(id) && typeof W.loadRecs === 'function') W.loadRecs(); };

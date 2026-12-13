@@ -171,7 +171,7 @@ function acctHtml(b) {
     ['gps_outside', 'location_unconfirmed', 'location_disabled', 'lecturer_correction', 'attempt_failed', 'no_attempt'].map(function (k) { return '<div class="lu-row"><span>' + E(CAT[k]) + '</span><b>' + n(c, k) + '</b></div>'; }).join('') +
     '<div class="lu-row"><span><b>Counted present</b></span><b>' + present + '</b></div>' +
     '<div style="display:grid;gap:8px;margin-top:10px"><button class="lu-btn p" onclick="luAcctExport()">Export full accounting</button>' +
-    '<button class="lu-btn" onclick="luTest()">Mark as test class</button><button class="lu-btn d" onclick="luCancel()">Cancel this class</button>' +
+    '<button class="lu-btn" onclick="luTest()">Mark as test class</button>' +
     '<button class="lu-btn" onclick="go(\'records\')">Class records and exam eligibility</button></div>';
 }
 function mountAcct() {
@@ -203,11 +203,6 @@ W.luAcctExport = function () {
   };
   D.choose(m, csv, D.slug(ACCT.course) + '-accounting');
 };
-W.luCancel = function () {
-  var sid = W._rosterSid, c = client(); if (!sid || !c) return;
-  var why = prompt('Why is this class cancelled? (kept in the audit record)'); if (why === null) return;
-  Promise.resolve(c.rpc('cancel_session', { p_id: sid, p_reason: why })).then(function (r) { if (r.error) return toast(r.error.message, 'error'); toast('Class cancelled. It will not count toward exam eligibility.'); });
-};
 W.luTest = function () {
   var sid = W._rosterSid, c = client(); if (!sid || !c) return;
   if (!confirm('Mark this as a test class? It will not count toward exam eligibility.')) return;
@@ -228,22 +223,29 @@ function delAllowed(cb) {
 }
 function classesHtml() {
   if (!CLS) return '<div class="lu-h">Your classes</div><div class="lu-s">Loading...</div>';
-  var pick = W._rosterPick, list = CLS.rows, shown = list.slice(0, CLS_SHOW);
-  var h = '<div class="lu-h">Your classes</div><p class="lu-s" style="margin:4px 0 6px">Every class you have run. Tap one to see who was present. Cancelled and test classes do not count toward exam eligibility.</p>';
-  if (pick) h += '<button class="lu-btn" style="margin:6px 0" onclick="luBackToLatest()">Back to the latest class</button>';
-  if (!list.length) return h + '<div class="lu-s" style="margin-top:8px">No classes yet. Start a class on the Attendance tab and it will appear here.</div>';
-  h += shown.map(function (c) {
-    var viewing = pick === c.id, tags = (c.cancelled_at ? '<span class="lu-pill lu-warn">Cancelled</span> ' : '') + (c.is_test ? '<span class="lu-pill lu-idle">Test</span> ' : '') + (viewing ? '<span class="lu-pill lu-live">Viewing</span>' : '') + (W.luMergeTag ? W.luMergeTag(c) : '');
+  var pick = W._rosterPick;
+  var gone = CLS.rows.filter(function (c) { return c.cancelled_at; }), list = SHOW_GONE ? gone : CLS.rows.filter(function (c) { return !c.cancelled_at; });
+  var btn = function (label, js, cls) { return '<button class="lu-btn' + (cls || '') + '" onclick="' + js + '">' + label + '</button>'; };
+  var h = '<div class="lu-h">' + (SHOW_GONE ? 'Deleted classes' : 'Your classes') + '</div><p class="lu-s" style="margin:4px 0 6px">' +
+    (SHOW_GONE ? 'These do not count for any student. Restore one to count it again.' : 'Open a class to see who was present or to add names.') + '</p>';
+  if (!list.length) h += '<div class="lu-s" style="margin-top:8px">' + (SHOW_GONE ? 'Nothing deleted.' : 'No classes yet. Start a class on the Attendance tab.') + '</div>';
+  h += list.slice(0, CLS_SHOW).map(function (c) {
+    var open = !SHOW_GONE && pick === c.id, tags = (c.is_test ? '<span class="lu-pill lu-idle">Test</span> ' : '') + (W.luMergeTag ? W.luMergeTag(c) : '');
+    var id = "'" + E(c.id) + "'";
     return '<div class="lu-row" style="align-items:flex-start;flex-wrap:wrap"><div style="min-width:0;flex:1"><b>' + E(c.course || 'Class') + (c.class_level ? ' \u00b7 ' + E(String(c.class_level).replace(/\D/g, '')) + ' level' : '') + '</b>' +
       '<div class="lu-s">' + E(classDate(c.created_at)) + (c.topic && c.topic !== 'Class Session' ? ' \u00b7 ' + E(c.topic) : '') + '</div>' + (tags ? '<div style="margin-top:4px">' + tags + '</div>' : '') + '</div>' +
       '<div style="text-align:right"><b>' + (c.present == null ? '' : c.present) + '</b><div class="lu-s">' + (c.present == null ? '' : 'present') + '</div></div>' +
-      '<div style="display:flex;gap:6px;width:100%;margin-top:6px"><button class="lu-btn" style="min-height:38px" onclick="luOpenClass(\'' + E(c.id) + '\')">Open</button>' +
-      (c.cancelled_at ? '<button class="lu-btn" style="min-height:38px" onclick="luRestoreClass(\'' + E(c.id) + '\')">Restore</button>' : '<button class="lu-btn" style="min-height:38px" onclick="luCancelClass(\'' + E(c.id) + '\')">Cancel</button>') +
-      (W.luMergeBtns ? W.luMergeBtns(c) : '') + (DEL_ON ? '<button class="lu-btn d" style="min-height:38px" onclick="luDeleteClass(\'' + E(c.id) + '\')">Delete</button>' : '') + '</div></div>';
+      '<div style="width:100%;margin-top:6px">' + (SHOW_GONE ? btn('Restore', 'luRestoreClass(' + id + ')') : btn(open ? 'Close' : 'Open', open ? 'luBackToLatest()' : 'luOpenClass(' + id + ')')) + '</div>' +
+      (open ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%">' + btn('See who was present', 'luSeeList()') + (W.luMergeBtns ? W.luMergeBtns(c) : '') + btn('Delete', 'luDeleteClass(' + id + ')', ' d') + '</div>' : '') + '</div>';
   }).join('');
   if (list.length > CLS_SHOW) h += '<button class="lu-btn" style="margin-top:8px" onclick="luShowAll()">Show all ' + list.length + ' classes</button>';
+  if (SHOW_GONE) h += '<button class="lu-btn" style="margin-top:8px" onclick="luGone()">Back to classes</button>';
+  else if (gone.length) h += '<button class="lu-btn" style="margin-top:8px" onclick="luGone()">Deleted classes (' + gone.length + ')</button>';
   return h;
 }
+var SHOW_GONE = false;
+W.luGone = function () { SHOW_GONE = !SHOW_GONE; W._rosterPick = null; W._rosterSid = null; paintClasses(); };
+W.luSeeList = function () { var t = document.getElementById('roster-body'); if (t && t.scrollIntoView) t.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
 function loadClasses(done) {
   var c = client(); if (!c) return;
   Promise.resolve(c.rpc('my_classes', { p_limit: 100 })).then(function (r) {
@@ -262,7 +264,6 @@ function mountClasses() {
   var box = document.getElementById('lu-classes');
   if (!box) { box = document.createElement('div'); box.id = 'lu-classes'; box.className = 'lu-card'; m.firstElementChild.insertBefore(box, m.firstElementChild.firstChild); }
   box.innerHTML = classesHtml();
-  delAllowed(function () { paintClasses(); });
   loadClasses(paintClasses);
 }
 function refreshAfter() { CLS = null; paintClasses(); loadClasses(paintClasses); ACCT = null; mountAcct(); }
@@ -271,24 +272,19 @@ W.luShowAll = function () { CLS_SHOW = 1000; paintClasses(); };
 W.luOpenClass = function (id) {
   W._rosterPick = id; W._rosterSid = id; ACCT = null; paintClasses();
   try { if (typeof W.loadRoster === 'function') W.loadRoster(); } catch (e) {}
-  setTimeout(mountAcct, 600); var t = document.getElementById('roster-body'); if (t && t.scrollIntoView) setTimeout(function () { t.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 700);
+  setTimeout(mountAcct, 600);
 };
 W.luBackToLatest = function () { W._rosterPick = null; W._rosterSid = null; ACCT = null; paintClasses(); try { W.loadRoster(); } catch (e) {} setTimeout(mountAcct, 600); };
-W.luCancelClass = function (id) {
-  var c = client(); if (!c) return;
-  if (!confirm(EFFECT + '\n\nCancelling keeps the record and can be undone. Continue?')) return;
-  var why = prompt('Why is this class cancelled? (kept in the audit record)'); if (why === null) return;
-  Promise.resolve(c.rpc('cancel_session', { p_id: id, p_reason: why })).then(function (r) { if (r.error) return toast(r.error.message, 'error'); toast('Class cancelled. It no longer counts toward exam eligibility.'); refreshAfter(); });
-};
 W.luRestoreClass = function (id) {
   var c = client(); if (!c) return;
   if (!confirm('Restore this class? It will count toward exam eligibility again.')) return;
   Promise.resolve(c.rpc('restore_session', { p_id: id })).then(function (r) { if (r.error) return toast(/function/i.test(r.error.message) ? 'Restoring needs the latest database update (sql/29).' : r.error.message, 'error'); toast('Class restored.'); refreshAfter(); });
 };
+/* Delete keeps the record (cancel_session), so a wrong tap can be undone with Restore. */
 W.luDeleteClass = function (id) {
   var c = client(); if (!c) return;
-  if (!confirm(EFFECT + '\n\nDeleting also destroys every attendance mark in it and cannot be undone. Cancel the class instead if you only want it not to count. Delete anyway?')) return;
-  Promise.resolve(c.rpc('delete_my_session', { p_id: id })).then(function (r) {
+  if (!confirm('Delete this class?\n\nIt stops counting toward exam eligibility. You can restore it from Deleted classes.')) return;
+  Promise.resolve(c.rpc('cancel_session', { p_id: id, p_reason: 'Deleted by lecturer' })).then(function (r) {
     if (r.error) return toast(r.error.message, 'error');
     toast('Class deleted.'); if (W._rosterPick === id) { W._rosterPick = null; W._rosterSid = null; try { W.loadRoster(); } catch (e) {} } refreshAfter();
   });

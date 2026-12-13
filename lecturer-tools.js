@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 if (window.__asLecTools) return; window.__asLecTools = '1';
-var W = window, WINDOW_H = 3;
+var W = window, WINDOW_H = 2;
 function E(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function isLec() { try { return !!(U && U.role === 'lecturer'); } catch (e) { return false; } }
 function toast(m, t) { try { showToast(m, t); } catch (e) {} }
@@ -78,13 +78,18 @@ W.luMergeTag = function (c) {
   if (c.late_added) t += '<span class="lu-pill lu-idle">' + c.late_added + ' added later</span> ';
   return t;
 };
+function candidates(me) {
+  var lv = String(me.class_level || '').replace(/\D/g, '');
+  return rows().filter(function (x) {
+    return x.id !== me.id && !x.cancelled_at && !x.is_test && !x.merged_into && !x.merged_count && key(x.course) === key(me.course) &&
+      String(x.class_level || '').replace(/\D/g, '') === lv && Math.abs(new Date(x.created_at) - new Date(me.created_at)) <= WINDOW_H * 3600 * 1000;
+  });
+}
 W.luMergeBtns = function (c) {
   if (c.cancelled_at) return '';
-  var b = '';
-  if (c.merged_into) b += '<button class="lu-btn" style="min-height:38px" onclick="ltUnmerge(\'' + E(c.id) + '\')">Unmerge</button>';
-  else if (!c.is_test) b += '<button class="lu-btn" style="min-height:38px" onclick="ltMerge(\'' + E(c.id) + '\')">Merge</button>';
-  if (!c.merged_into) b += '<button class="lu-btn" style="min-height:38px" onclick="ltAdd(\'' + E(c.id) + '\')">Add names</button>';
-  return b;
+  var b = function (label, fn) { return '<button class="lu-btn" onclick="' + fn + '(\'' + E(c.id) + '\')">' + label + '</button>'; };
+  if (c.merged_into) return b('Unmerge', 'ltUnmerge');
+  return b('Add names', 'ltAdd') + (!c.is_test && candidates(c).length ? b('Merge', 'ltMerge') : '');
 };
 function overlay(inner) {
   var o = document.getElementById('lt-ov'); if (o) o.remove();
@@ -100,11 +105,7 @@ function reload() { ltClose(); try { W.go('roster'); } catch (e) {} }
 
 W.ltMerge = function (id) {
   var all = rows(), me = all.filter(function (x) { return x.id === id; })[0]; if (!me) return toast('Open the class list again.', 'error');
-  var lv = String(me.class_level || '').replace(/\D/g, '');
-  var cand = all.filter(function (x) {
-    return x.id !== id && !x.cancelled_at && !x.is_test && !x.merged_into && !x.merged_count && key(x.course) === key(me.course) &&
-      String(x.class_level || '').replace(/\D/g, '') === lv && Math.abs(new Date(x.created_at) - new Date(me.created_at)) <= WINDOW_H * 3600 * 1000;
-  });
+  var cand = candidates(me);
   if (!cand.length) return toast('No other ' + (me.course || '') + ' class started within ' + WINDOW_H + ' hours of this one.', 'error');
   var h = '<div class="lu-h">Merge classes</div><p class="lu-s" style="margin:6px 0">Tick the classes that were really the same lecture (for example you started again after the code expired). They are merged INTO this one: ' + E(me.course) + ' \u00b7 ' + E(when(me.created_at)) + '.</p>' +
     cand.map(function (x) { return '<label class="lu-row" style="gap:10px"><span><b>' + E(when(x.created_at)) + '</b><br><span class="lu-s">' + (x.present == null ? '' : x.present + ' present') + '</span></span><input type="checkbox" class="lt-mc" value="' + E(x.id) + '" style="width:22px;height:22px"></label>'; }).join('') +
