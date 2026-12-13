@@ -45,9 +45,24 @@ function sync() {
   var b = root.querySelector('.ls-moreb'), t = (more ? 'Hide options' : 'More options') + (!more && waiting() ? ' (rep request waiting)' : '');
   if (b && b.textContent !== t) b.textContent = t;
 }
-W.lsStart = function () { form = true; sync(); };
+function locRow() {
+  var gen = document.querySelector('#main .ls-console button[onclick="startAttendanceSession()"]');
+  if (!gen || !W.__asLecLoc) return;
+  W.__asLecLoc().then(function (s) {
+    var off = false; try { off = localStorage.getItem('as_lec_loc') === 'off'; } catch (e) {}
+    if (s.geo && !(s.optional && off) && W.__asGeo) W.__asGeo.prewarm();   // start finding the position while the form is filled
+    var row = document.getElementById('ls-loc');
+    if (!(s.geo && s.optional)) { if (row) row.remove(); return; }
+    if (row || !gen.isConnected) return;
+    row = document.createElement('label'); row.id = 'ls-loc'; row.className = 'flex items-center gap-2 text-sm ls-fields';
+    row.innerHTML = '<input type="checkbox"' + (off ? '' : ' checked') + '> Only students near me can mark (uses location)';
+    row.firstChild.onchange = function () { try { localStorage.setItem('as_lec_loc', this.checked ? 'on' : 'off'); } catch (e) {} if (this.checked && W.__asGeo) W.__asGeo.prewarm(); };
+    gen.parentElement.insertBefore(row, gen);
+  });
+}
+W.lsStart = function () { form = true; sync(); locRow(); };
 W.lsBack = function () { form = false; sync(); };
-W.lsAgain = function () { var s = live(); if (s) done = s.id; form = true; sync(); };
+W.lsAgain = function () { var s = live(); if (s) done = s.id; form = true; sync(); locRow(); };
 W.lsMore = function () { more = !more; sync(); };
 
 var base = LECTURER_VIEWS.home;

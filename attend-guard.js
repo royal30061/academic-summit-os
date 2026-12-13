@@ -87,7 +87,7 @@ function studentMark(orig, name, args) {
 }
 function lecturerStart(orig, name, args) {
   var a2 = copy(args); if (a2.p_radius == null) a2.p_radius = radius();
-  if (name === 'start_session' && a2.p_lat == null && W.__asLocOn !== false) {
+  if (name === 'start_session' && a2.p_lat == null && W.__asLocOn !== false && !W.__asLocSkip) {
     return (W.__asQuickFix ? W.__asQuickFix() : oneFix(6000, 30)).then(function (fx) { return safe(orig, name, args, withLoc(a2, fx)); });
   }
   return safe(orig, name, args, a2);
@@ -124,6 +124,7 @@ W.attSetRadius = function (r) { if (RADII.indexOf(r) < 0) return; lss('as_lec_ra
 
 /* ---------- admin: the two switches ---------- */
 var LABEL = {
+  lecturer_location_optional: ['Lecturers can turn location off', 'Each lecturer may start a class without the range check. Students in that class are not asked for location.'],
   geofence_enforced: ['Class range check', 'Students must be inside the range the lecturer picked, measured when they mark. Nothing about where they are is stored.'],
   device_lock_enforced: ['One phone, one student', 'A phone that has marked for a class cannot mark for another account in that same class.']
 };
