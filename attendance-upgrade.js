@@ -860,16 +860,12 @@ function usable() {
   var age = Date.now() - LASTFIX.at;
   return (WATCH != null ? age < 600000 : age < 60000) ? { lat: LASTFIX.lat, lng: LASTFIX.lng, acc: LASTFIX.acc } : null;
 }
-function coarse(use) {
-  try { navigator.geolocation.getCurrentPosition(use, function () {}, { enableHighAccuracy: false, maximumAge: 30000, timeout: 8000 }); } catch (e) {}
-}
 function stopWatch() { if (WATCH != null) { try { navigator.geolocation.clearWatch(WATCH); } catch (e) {} WATCH = null; } }
 function prewarm() {
   if (typeof navigator === 'undefined' || !navigator.geolocation || DENIED) return;
   try { if (localStorage.getItem('as_qa_loc') === 'no') return; } catch (e) {}
   WATCH_END = Date.now() + 180000;
   if (WATCH != null) return;
-  coarse(function (p) { var c = p.coords, f = { lat: c.latitude, lng: c.longitude, acc: Math.round(c.accuracy), at: Date.now() }; if (!LASTFIX || f.acc < LASTFIX.acc || Date.now() - LASTFIX.at > 20000) LASTFIX = f; });
   try {
     WATCH = navigator.geolocation.watchPosition(function (p) {
       var c = p.coords, f = { lat: c.latitude, lng: c.longitude, acc: Math.round(c.accuracy), at: Date.now() };
@@ -896,7 +892,6 @@ function fix(ms) {
     if (!navigator.geolocation) { DIAG.err = 'no geolocation support'; return done(null); }
     var best = null, fin = false, id = null, tm = null, t0 = Date.now(), soft = null;
     function end() { if (fin) return; clearTimeout(soft); fin = true; clearTimeout(tm); if (id != null) { try { navigator.geolocation.clearWatch(id); } catch (e) {} } try { localStorage.setItem('as_geo_diag', diagText()); } catch (e) {} done(best); }
-    coarse(function (p) { var c = p.coords; if (!fin && (!best || c.accuracy < best.acc)) { best = { lat: c.latitude, lng: c.longitude, acc: Math.round(c.accuracy) }; DIAG.best = best.acc; if (best.acc <= GOOD) end(); } });
     try {
       id = navigator.geolocation.watchPosition(function (p) {
         var c = p.coords; DIAG.n++; DIAG.offset = Date.now() - p.timestamp;      // recorded for diagnosis only: a wrong phone clock must never block a student

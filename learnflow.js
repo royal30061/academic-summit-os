@@ -893,13 +893,13 @@
     var paper = weakOnly ? [] : pastQuestions((matStore()[findKey(LF.course)] || {}).text);
     if (paper.length >= 5) return launchQuiz(pastQuiz(paper, want, sec));
     var wantAI = !weakOnly && W.AI && W.AI.ask && aiState() !== 'no';
-    if (!wantAI) return launchQuiz(offline);
+    if (!wantAI) { if (!weakOnly && aiState() === 'no') toast('AI help is off, so these are basic questions. Turn it on under Session tools.'); return launchQuiz(offline); }
     function runAI() {
       LF.view = 'gen'; render(); var my = (LF.genId = Date.now());
       genAI(scope, want).then(function (r) {
         if (LF.genId !== my || !LF.isOpen || LF.view !== 'gen') return;                       // the student went back: drop it
         if (r.ok) return launchQuiz(r.questions.concat(offline).slice(0, Math.max(want, r.questions.length)), { ai: true, provider: r.provider });
-        launchQuiz(offline); toast(offline.length ? 'AI help is busy, so these are the basic questions.' : (r.message || 'AI help is not available right now.'));
+        launchQuiz(offline); toast((offline.length ? 'These are basic questions. ' : '') + 'The AI did not answer: ' + (r.message || 'no reason given') + '.');
       });
     }
     if (aiState() === null) {
