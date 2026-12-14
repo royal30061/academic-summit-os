@@ -920,7 +920,7 @@ function ask(opts) {            // opts: {title, body, retry, cont, cancel} -> r
 async function locate(args, st) {
   GOOD = Math.min(st.warn || GOOD, 50); OKACC = st.accmax || 150;
   var early = usable();
-  var fx = args.p_lat != null ? { lat: args.p_lat, lng: args.p_lng, acc: Math.round(args.p_acc == null ? 9999 : args.p_acc) } : (early && early.acc <= OKACC ? early : (await fix(10000) || early));
+  var fx = args.p_lat != null ? { lat: args.p_lat, lng: args.p_lng, acc: Math.round(args.p_acc == null ? 9999 : args.p_acc) } : (early && early.acc <= OKACC ? early : (await fix(25000) || early));
   for (var tries = 0; tries < 3; tries++) {
     if (fx && fx.acc <= OKACC) return fx;                              // usable evidence: send it, no questions asked
     if (Date.now() < skipUntil) return fx || { none: true };           // they already chose to continue a moment ago
@@ -930,8 +930,8 @@ async function locate(args, st) {
                              : 'Your location is only accurate to about ' + fx.acc + ' m. Step closer to the centre of the room or near a window and retry, or continue: your mark still counts.', cont: true, detail: diagText() }
                          : { title: 'No location received', body: 'Turn on location (high accuracy) and allow this site to use PRECISE location (browser menu, Settings, Site settings, Location). Then retry, or continue: your mark still counts and your lecturer sees it as unconfirmed.', cont: true, detail: diagText() });
     if (k === 'cancel') return null;
-    if (k === 'continue') { skipUntil = Date.now() + 30 * 60000; return fx || { none: true }; }
-    var again = await fix(10000);
+    if (k === 'continue') { skipUntil = Date.now() + 5000; return fx || { none: true }; }
+    var again = await fix(30000);
     if (again && (!fx || again.acc < fx.acc)) fx = again;
   }
   return fx || { none: true };            // after three tries we stop asking: nobody is stuck
