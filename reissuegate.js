@@ -51,7 +51,7 @@ function lecPanel(){
 W.riDecide=function(id,ok){
   sb.rpc('decide_reissue',{p_id:id,p_ok:ok}).then(function(r){
     if(r&&r.error)return showToast(r.error.message,'error');
-    showToast(ok?('Approved - new code '+r.data+' is live'):'Denied');
+    showToast(ok?('Approved - code '+r.data+' is live'):'Denied');
     lecPanel();
     if(typeof livePollOnce==='function')livePollOnce();
   }).catch(function(e){showToast((e&&e.message)||'Could not decide','error');});

@@ -30,7 +30,8 @@ function flush() {
     busy = false;
     if (r && r.error && isNet(r.error)) return;                       // still no real connection: keep it, try again
     write(null);
-    if (r && r.error) toast('You were offline when the code expired. Ask your lecturer to add you.', 'error');
+    if (r && r.error && /already marked/i.test(String(r.error.message || ''))) toast('You have already marked this class.');
+    else if (r && r.error) toast('You were offline when the code expired. Ask your lecturer to add you.', 'error');
     else done(q.name, r && r.data);
   }, function () { busy = false; });
 }

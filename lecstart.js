@@ -81,7 +81,7 @@ LECTURER_VIEWS.home = function () {
     if (h1) { h1.textContent = 'Attendance'; if (h1.nextElementSibling) h1.nextElementSibling.textContent = ''; }
     gen.textContent = 'Show the code'; gen.classList.add('ls-go');
     gen.insertAdjacentHTML('afterend', '<button type="button" class="btn2 w-full ls-back" onclick="lsBack()">Back</button>');
-    var re = card.querySelector('button[onclick="reissueCode()"]'); if (re) re.textContent = 'New code (same class)';
+    var re = card.querySelector('button[onclick="reissueCode()"]'); if (re) re.textContent = 'Add more time (same code)';
     var lp = card.querySelector('#live-panel');
     if (lp) lp.insertAdjacentHTML('beforeend', '<button type="button" class="btn2 w-full ls-again" onclick="lsAgain()">Start another class</button>');
     root.insertAdjacentHTML('beforeend',

@@ -22,7 +22,7 @@ sb.rpc = function (name) {
   p.then(function (x) {
     var d = (x && x.data) || {}, bad = x && x.error;
     if (bad && bad.__queued) return;
-    if (bad || (name === 'qa_mark' && !d.ok)) { lastError = String((bad && bad.message) || d.reason || 'failed').slice(0, 200); setTimeout(offer, 1500); }
+    if ((bad && !/already marked/i.test(String(bad.message || ''))) || (name === 'qa_mark' && !d.ok)) { lastError = String((bad && bad.message) || d.reason || 'failed').slice(0, 200); setTimeout(offer, 1500); }
     else { var o = $('fb-offer'); if (o) o.remove(); setTimeout(ask, 2500); }
   }, function () {});
   return p;
