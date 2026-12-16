@@ -20,8 +20,8 @@ var ICONS = {
   fin: S + '<path d="M20 7H4a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/><path d="M2 9V5a2 2 0 0 1 2-2h12"/></svg>'
 };
 var CHART = ICONS.traj;
-function orderFor() { return (U && U.role === 'lecturer') ? ['home', 'roster', 'records', 'prof'] : ['home', 'study', 'traj', 'att', 'fin']; }
-var LABEL = { home: 'Home', study: 'Study', traj: 'Results', att: 'Attend', fin: 'Finance', roster: 'Roster', reps: 'Records', records: 'Records', prof: 'Profile' };
+function orderFor() { return (U && U.role === 'lecturer') ? ['home', 'roster', 'records', 'prof'] : ['home', 'study', 'att', 'prof']; }
+var LABEL = { home: 'Home', study: 'Study', traj: 'Results', att: 'Attendance', fin: 'Finance', roster: 'Roster', reps: 'Records', records: 'Records', prof: 'Profile' };
 var goB = W.go;
 W.go = function (v) {
   if (v === 'acad') {
@@ -46,7 +46,7 @@ function paint() {
   if (!probe) return;
   var bar = probe.parentNode;
   bar.innerHTML = orderFor().map(function (v) {
-    var on = v === view || (v === 'reps' && view === 'records');
+    var on = v === view || (v === 'reps' && view === 'records') || (v === 'prof' && !(U && U.role === 'lecturer') && ['phub', 'aprof', 'traj', 'fin'].indexOf(view) > -1);
     return '<button type="button" data-n="' + v + '" onclick="' + ((U && U.role === 'lecturer') ? 'lectGo(\'' + v + '\')' : 'go(\'' + v + '\')') + '" class="bn flex-1 flex flex-col items-center gap-1 py-2 ' + (on ? 'text-violet-600 dark:text-violet-400' : 'text-slate-500') + '" style="background:none;border:none;cursor:pointer">' +
       (ICONX[v] || ICONS[v] || CHART) + '<span class="text-[10px] font-bold">' + LABEL[v] + '</span></button>';
   }).join('');

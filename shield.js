@@ -32,7 +32,7 @@ function probe() {
 setTimeout(function () { var h = probe(); if (h.bad.length) { try { console.warn('Academic Summit health: missing ->', h.bad.join(', ')); } catch (e) {} } }, 2500);
 
 /* ---------- the safe shell ---------- */
-var DOORS = [['Study', 'Study'], ['Results', 'Results'], ['Attend', 'Attend'], ['Finance', 'Finance']];
+var DOORS = [['Study', 'Study'], ['Attendance', 'Attendance'], ['Profile', 'Profile']];
 function navBtn(label) {
   var bs = document.querySelectorAll('button,a,[role=button]');
   for (var i = 0; i < bs.length; i++) {

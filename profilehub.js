@@ -34,6 +34,8 @@ var IC = {
   admin: '<path d="M12 3l7.5 2.8v5.6c0 4.6-3 8-7.5 9.6-4.5-1.6-7.5-5-7.5-9.6V5.8L12 3z"/><circle cx="12" cy="11" r="2"/><path d="M12 13v3"/>',
   more: '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>',
   chev: '<path d="M9 5l7 7-7 7"/>',
+  wallet: '<path d="M20 7H4a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/><path d="M2 9V5a2 2 0 0 1 2-2h12"/>',
+  chart: '<path d="M3 17l6-6 4 3 8-8"/><path d="M14 6h7v7"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   doc: '<path d="M7 3.5h7l4 4V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1zM14 3.5V8h4M9 12.5h6M9 16h6"/>',
   down: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
@@ -117,6 +119,8 @@ function hub() {
       row('personal', 'user', 'Personal information', 'Names, contact information and student details', true) +
       row('academic', 'cap', 'Academic information', 'University, programme, level and matriculation') +
       row('record', 'record', 'Academic record', 'CGPA, target and results') +
+      row('results', 'chart', 'Results', 'Upload, trajectory, target and risk review') +
+      row('finance', 'wallet', 'Finance', 'Budget, expenses and school fees') +
       '<div class="ph-grp">Preferences</div>' +
       row('appearance', 'palette', 'Appearance', 'Theme and display preferences', true) +
       row('notifications', 'bell', 'Notifications', 'Manage reminders and alerts') +
@@ -164,6 +168,8 @@ W.phDo = function (id) {
   if (id === 'academic') return call(W.openEditSheet);
   if (id === 'notifications') return call(W.openNotifSheet);
   if (id === 'record') { keep = true; try { return W.go.call(W, 'aprof'); } finally { keep = false; } }
+  if (id === 'results') return W.go('traj');
+  if (id === 'finance') return W.go('fin');
   if (id === 'policy') return call(W.openPolicy);
   if (id === 'data') return call(W.asExport);
   if (id === 'backup') return call(W.exportData);

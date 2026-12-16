@@ -39,6 +39,43 @@
     $('ls2-rows').appendChild(d);
   }
   W.ls2Row = courseRow;
+  var DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  function refreshCodes() {
+    var dl = $('ls2-codes'); if (!dl) return;
+    var seen = {}, out = '';
+    document.querySelectorAll('#ls2-rows .ls2-code').forEach(function (i) {
+      var c = i.value.trim().toUpperCase().replace(/\s+/g, ' ');
+      if (c && !seen[c]) { seen[c] = 1; out += '<option value="' + esc(c) + '">'; }
+    });
+    dl.innerHTML = out;
+  }
+  function slotRow(s) {
+    s = s || {};
+    var d = document.createElement('div');
+    d.className = 'ls2-slot rounded-2xl border border-slate-200 dark:border-slate-700 p-2 space-y-2';
+    d.innerHTML = '<div class="grid grid-cols-12 gap-2 items-center">' +
+      '<select class="inp col-span-5 ls2-day">' + DAYN.map(function (n, i) { return '<option value="' + i + '"' + (+s.day === i ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select>' +
+      '<input class="inp col-span-5 uppercase font-mono ls2-scode" list="ls2-codes" placeholder="Course" onfocus="ls2Codes()" value="' + esc(s.code || '') + '">' +
+      '<button type="button" class="col-span-2 text-rose-500 font-bold" aria-label="Remove lecture" onclick="this.parentNode.parentNode.remove()">x</button></div>' +
+      '<div class="grid grid-cols-2 gap-2"><label class="text-xs text-slate-500">Starts<input type="time" class="inp ls2-from" value="' + esc(s.start || '08:00') + '"></label>' +
+      '<label class="text-xs text-slate-500">Ends<input type="time" class="inp ls2-to" value="' + esc(s.end || '10:00') + '"></label></div>';
+    $('ls2-slots').appendChild(d);
+    refreshCodes();
+  }
+  W.ls2Codes = refreshCodes;
+  W.ls2Slot = function () { slotRow({}); };
+  function readSlots() {
+    var out = [], bad = 0;
+    document.querySelectorAll('#ls2-slots .ls2-slot').forEach(function (r) {
+      var code = r.querySelector('.ls2-scode').value.trim().toUpperCase().replace(/\s+/g, ' '),
+          a = r.querySelector('.ls2-from').value, b = r.querySelector('.ls2-to').value, day = +r.querySelector('.ls2-day').value;
+      if (!code) return;
+      if (/^\d{2}:\d{2}$/.test(a) && /^\d{2}:\d{2}$/.test(b) && a < b) out.push({ day: day, start: a, end: b, code: code }); else bad++;
+    });
+    readSlots.bad = bad;
+    return out;
+  }
+
   W.ls2Open = W.lecSetup = function () {
     var p = U.profile || {}, L = U.lec || {};
     var titles = ['', 'Mr', 'Mrs', 'Ms', 'Dr', 'Prof'].map(function (t) { return '<option value="' + t + '"' + (p.title === t ? ' selected' : '') + '>' + (t || '-') + '</option>'; }).join('');
@@ -51,8 +88,11 @@
       '<div><label class="lbl block mb-1">Department</label><input id="ls2-dept" class="inp" value="' + esc(p.program || '') + '" placeholder="e.g. Political Science"></div>' +
       '<div class="lbl pt-1">Courses you teach (add as many as you like)</div><div id="ls2-rows" class="space-y-2"></div>' +
       '<button type="button" class="text-xs font-bold text-emerald-600" onclick="ls2Row()">+ Add another course</button>' +
+      '<div class="lbl pt-3">Weekly lectures (this fills your Timetable)</div><datalist id="ls2-codes"></datalist><div id="ls2-slots" class="space-y-2"></div>' +
+      '<button type="button" class="text-xs font-bold text-emerald-600" onclick="ls2Slot()">+ Add a lecture day and time</button>' +
       '<button class="btn w-full" onclick="ls2Save()">Save &amp; continue</button><button class="btn2 w-full" onclick="ls2Skip()">Skip for now</button></div>');
     (L.courses && L.courses.length ? L.courses : [{ code: '', level: '200' }]).forEach(function (c) { courseRow(c.code, c.level); });
+    (L.sched || []).forEach(function (s) { slotRow(s); });
   };
   W.ls2Save = function () {
     var inst = val('ls2-inst'), dept = val('ls2-dept'), courses = [];
@@ -61,12 +101,14 @@
       var code = r.querySelector('.ls2-code').value.trim().toUpperCase().replace(/\s+/g, ' ');
       if (code && !courses.some(function (c) { return c.code === code; })) courses.push({ code: code, level: r.querySelector('.ls2-level').value, dept: dept });
     });
+    var sched = readSlots();
+    if (readSlots.bad) return showToast('Check your lecture times: each one must end after it starts', 'error');
     U.profile = Object.assign(U.profile || {}, { title: $('ls2-title').value, uni: inst, program: dept, faculty: val('ls2-fac') });
-    U.lec = U.lec || {}; U.lec.courses = courses; U.lec.setupDone = true;
+    U.lec = U.lec || {}; U.lec.courses = courses; U.lec.sched = sched; U.lec.setupDone = true;
     save();
     sb.from('profiles').update({ uni: inst, program: dept, faculty: U.profile.faculty }).eq('id', uid).then(function () {});
     closeSheet(); go('home');
-    showToast(courses.length ? 'Teaching profile saved - ' + courses.length + ' course(s)' : 'Teaching profile saved');
+    showToast(courses.length ? 'Teaching profile saved - ' + courses.length + ' course(s), ' + sched.length + ' lecture time(s)' : 'Teaching profile saved');
   };
   W.ls2Skip = function () { U.lec = U.lec || {}; U.lec2Seen = true; W._lecSkip = 1; save(); closeSheet(); go('home'); };
   function prefillLevel() {                         // picking a course fills its level
