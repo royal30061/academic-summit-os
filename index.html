@@ -1035,7 +1035,7 @@ function exportData(){
 async function markAttendance(pin,course,source){
   if(!/^\d{5}$/.test(pin)){showToast(source==='home'?'Enter the 5-digit pin':'Enter the 5-digit code','error');return false;}
   const{data,error}=await sb.rpc('mark_attendance',{p_code:pin});
-  if(error){if(!error.__queued)showToast(error.message,'error');return false;}
+  if(error){if(!error.__queued){if(!(window.levelHelp&&window.levelHelp(error.message)))showToast(error.message,'error');}return false;}
   U.attendance.push({code:data,lecturer:'',date:new Date().toISOString()});
   save();
   const got=String(data||'').toUpperCase().replace(/\s+/g,'');
@@ -1290,7 +1290,7 @@ function saveEditSheet(){
   if(isNaN(t)||t<0||t>5)return showToast('Target CGPA must be 0-5','error');
   U.name=$('e-n').value.trim()||U.name;U.target=t;
   Object.assign(U.profile,{uni:$('e-u').value.trim(),program:$('e-p').value.trim(),faculty:$('e-f').value.trim(),level:$('e-l').value,totalUnits:parseFloat($('e-t').value)||120,matric:$('e-m').value.trim(),semail:$('e-s').value.trim()});
-  save();closeSheet();start();showToast('Profile updated');
+  save();try{window.levelSync&&window.levelSync();}catch(e){}closeSheet();start();showToast('Profile updated');
 }
 function pSet(k,v){U.prefs=U.prefs||{};U.prefs[k]=v;save();}
 function openNotifSheet(){
@@ -3238,6 +3238,7 @@ start=function(){_start63();setTimeout(function(){homeExtras();acadExtras();},25
 <script src="timertick.js?v=2708"></script>
     <script src="native-location.js?v=2711"></script>
 <script src="attend-qr.js?v=3200"></script>
+<script src="offline-send.js?v=36"></script>
 <script src="attend-guard.js?v=3100"></script>
 <script src="go-hooks.js?v=1"></script><script src="attendance-upgrade.js?v=3700"></script>
 <script src="ble.js?v=8"></script>
@@ -3253,8 +3254,7 @@ start=function(){_start63();setTimeout(function(){homeExtras();acadExtras();},25
 <script src="insights.js?v=2708"></script>
 <script src="homehub.js?v=2800"></script>
 <script src="marks.js?v=2708"></script>
-<script src="zumaguide.js?v=35a"></script><script src="zumatalk.js?v=2"></script><script src="offline-send.js?v=33f"></script>
-<script src="homeswitch.js?v=2708"></script>
+<script src="zumaguide.js?v=35a"></script><script src="zumatalk.js?v=2"></script><script src="homeswitch.js?v=2708"></script>
 <script src="target2.js?v=2708"></script>
 <script src="studyhub.js?v=2708"></script>
 <script src="announce.js?v=2708"></script>
@@ -3275,5 +3275,6 @@ start=function(){_start63();setTimeout(function(){homeExtras();acadExtras();},25
 <script src="teach-persist.js?v=1"></script>
 <script src="lecstart.js?v=33f"></script>
 <script src="feedback.js?v=33f"></script>
+<script src="level-help.js?v=36"></script><script src="home-v36.js?v=36"></script>
 </html>
 
