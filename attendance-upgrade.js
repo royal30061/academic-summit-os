@@ -276,7 +276,7 @@ function compute(rep, mine) {
     p.need = need; p.pass = pass; p.reg = !!want[k]; return p;
   }).filter(function (p) { return p.held > 0; }).sort(function (a, b) { return a.pct - b.pct; });
 }
-function when(x) { try { return new Date(x).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+function when(x) { try { return new Date(x).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }); } catch (e) { return ''; } }
 function where(m) {
   if (m.method === 'manual') return 'Added by your lecturer (no location)';
   if (m.in_range === true) return 'Inside the class range when you marked (confirmed by the system)' + (m.distance_m != null ? ', about ' + m.distance_m + ' m from the lecturer' : '');
@@ -342,7 +342,7 @@ W.attHistory = function () {
 var W = window, SESS = [], OPEN = null;
 function E(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function toast(m, t) { try { showToast(m, t); } catch (e) {} }
-function T(d) { try { return new Date(d).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+function T(d) { try { return new Date(d).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); } catch (e) { return ''; } }
 function DT(d) { try { return new Date(d).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + ' \u00b7 ' + T(d); } catch (e) { return ''; } }
 function mk(m) { var s = String(m || '').toUpperCase(); return { g: (s.match(/\/([A-Z]{2,6})\//) || [])[1] || (s.match(/[A-Z]{2,6}/) || [])[0] || 'ZZZ', n: (s.match(/\d+/g) || ['0']).map(Number) }; }
 function sortM(rows) {

@@ -11,6 +11,7 @@ var KEY = 'as_pending_marks', LONG = 30 * 60000, SHORT = 90000, NAMES = { mark_a
 function toast(m, t) { try { showToast(m, t); } catch (e) {} }
 function isNet(e) { return !!e && /failed to fetch|networkerror|network request failed|load failed|fetch failed|timeout|timed out|offline/i.test(String(e.message || e)); }
 function life(q) { return q && q.name === 'mark_attendance' ? LONG : SHORT; }
+function stamp(ms) { try { return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); } catch (e) { return ''; } }
 function read() {
   try { var a = JSON.parse(localStorage.getItem(KEY) || '[]'); return (Array.isArray(a) ? a : []).filter(function (q) { return q && q.args && Date.now() - q.at < life(q); }); }
   catch (e) { return []; }
@@ -26,7 +27,7 @@ function paint() {
     el.onclick = function () { toast('Trying to send...'); flush(); };
     d.body.appendChild(el);
   }
-  el.textContent = n + (n === 1 ? ' check-in is saved and waiting to send' : ' check-ins are saved and waiting to send') + ' - tap to retry';
+  var first = read()[0]; el.textContent = n + (n === 1 ? ' check-in saved at ' : ' check-ins saved, first at ') + (first ? stamp(first.at) : '') + '. Waiting to send - tap to retry';
 }
 
 var busy = false, orig = null, client = null;
@@ -77,7 +78,7 @@ function wrap() {
       if (!dup) a.push({ name: name, args: args || {}, at: t0 });
       write(a.slice(-3));
       var msg = name === 'mark_attendance'
-        ? 'No connection. Your check-in is saved on this phone and will be sent when you are back online.'
+        ? 'No connection. Saved on this phone at ' + stamp(t0) + '. It will be sent when you are back online.'
         : 'No connection. Your check-in will be sent automatically when you are back online.';
       toast(msg);
       return { data: null, error: { message: msg, __queued: true } };
