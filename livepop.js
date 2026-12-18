@@ -1,19 +1,23 @@
-/* Academic Summit - livepop.js v2: when a lecturer starts a class for the student's level and course, the Mark card pops up on Home by itself.
-   - Asks the server (live_class_now) every 35-55 seconds while the app is on screen, 06:00-21:00 only; also the moment the app comes back to the
-     front or the phone comes back online. It never receives the code.
-   - The card shows a countdown on the SERVER clock, and a late check-in window of 60 seconds after the code expires.
-   - When the code runs out it looks again every 12 seconds, so a new code from the lecturer brings the card back by itself.
-   - "Mark now" opens the same code sheet as the big Mark button, so the offline queue keeps working.
+/* Academic Summit - livepop.js v3: when a lecturer starts a class for the student's level, the Mark card pops up on Home by itself.
+   - The phone tells the server its level, department, university and courses (live_class_now), so it no longer depends on profile data
+     the app could never save. The code is never sent to the phone.
+   - While Home is open it looks every 22-30 seconds (every ~50 s on other screens), and at once when the app comes back to the front.
+   - The card counts down on the SERVER clock; after the code runs out it keeps a 60-second late check-in window, and it looks again
+     every 12 seconds so a new code from the lecturer brings the card back by itself.
+   - Also saves university, department (and a student's level) to the server once per change (set_my_profile_basics).
+   - Add ?debug=1 to the address to see a one-line status under the Mark button ("last check, found / none / error").
    Undo = drop the script tag. */
 (function () {
 'use strict';
 var W = window;
-if (W.__asLivePop) return; W.__asLivePop = '2';
+if (W.__asLivePop) return; W.__asLivePop = '3';
 var GRACE = 60000;
 function E(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function toast(m, t) { try { showToast(m, t); } catch (e) {} }
-function student() { try { return !!U && U.role !== 'lecturer'; } catch (e) { return false; } }
+function who() { try { return U && U.role === 'lecturer' ? 'lecturer' : (U ? 'student' : ''); } catch (e) { return ''; } }
+function student() { return who() === 'student'; }
 function onHome() { try { return view === 'home'; } catch (e) { return false; } }
+function prof() { try { return (U && U.profile) || {}; } catch (e) { return {}; } }
 function courses() {
   var out = [], ss = (U && U.semesters) || [], s = ss[ss.length - 1];
   if (s && s.courses) s.courses.forEach(function (c) { if (c && c.code) out.push(String(c.code)); });
@@ -22,8 +26,9 @@ function courses() {
 function attCount() { try { return (U.attendance || []).length; } catch (e) { return 0; } }
 function stamp(ms) { try { return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); } catch (e) { return ''; } }
 function fmt(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
+function debugOn() { try { return /[?&]debug=1/.test(location.search) || localStorage.getItem('as_debug') === '1'; } catch (e) { return false; } }
 
-var S = { row: null, sid: null, offset: 0, busy: false, seen: {}, sqlMissing: false, n0: 0, timer: null, last: 0 };
+var S = { row: null, sid: null, offset: 0, busy: false, seen: {}, sqlMissing: false, n0: 0, last: 0, gap: 25000, note: '' };
 function nowC() { return Date.now() + S.offset; }
 function hourOk() { var h = new Date().getHours(); return h >= 6 && h < 21; }
 function dead(row) {
@@ -31,13 +36,49 @@ function dead(row) {
   var t = nowC(), exp = +new Date(row.r_expires), open = row.r_open_until ? +new Date(row.r_open_until) : 0;
   return t > exp + GRACE && !(open && t < open);
 }
+function note(m) { S.note = stamp(Date.now()) + '  ' + m; paintDebug(); }
+function paintDebug() {
+  var el = document.getElementById('as-live-dbg');
+  if (!debugOn() || !student() || !onHome()) { if (el && el.parentNode) el.parentNode.removeChild(el); return; }
+  if (!el) {
+    var h = document.getElementById('as-h36'); if (!h || !h.parentNode) return;
+    el = document.createElement('button'); el.id = 'as-live-dbg'; el.type = 'button';
+    el.style.cssText = 'display:block;width:100%;text-align:left;border:0;background:none;color:#94a3b8;font:11px/1.4 monospace;padding:2px 4px';
+    el.onclick = function () { S.last = 0; poll(true); };
+    h.parentNode.insertBefore(el, h.nextSibling);
+  }
+  el.textContent = 'live check: ' + (S.note || 'waiting...') + '  (tap to check now)';
+}
 
-function poll() {
-  if (!student() || document.hidden || S.busy || S.sqlMissing || !hourOk() || navigator.onLine === false) return;
-  S.busy = true; S.last = Date.now();
-  Promise.resolve(sb.rpc('live_class_now', { p_courses: courses() })).then(function (r) {
+// ---- keep the server copy of university / department / level up to date (once per change)
+var basicsBusy = false;
+function syncBasics() {
+  var role = who(); if (!role || basicsBusy || navigator.onLine === false) return;
+  var p = prof(), uidv = (typeof uid !== 'undefined' ? uid : ''); if (!uidv) return;
+  var key = [role, p.uni || '', p.program || '', role === 'student' ? (p.level || '') : ''].join('|'), k = 'as_basics_' + uidv;
+  try { if (localStorage.getItem(k) === key) return; } catch (e) {}
+  if (!p.uni && !p.program && !(role === 'student' && p.level)) return;
+  basicsBusy = true;
+  Promise.resolve(sb.rpc('set_my_profile_basics', { p_uni: p.uni || null, p_program: p.program || null, p_level: role === 'student' ? String(p.level || '') : null })).then(function (r) {
+    basicsBusy = false;
+    if (r && !r.error) { try { localStorage.setItem(k, key); } catch (e) {} }
+  }, function () { basicsBusy = false; });
+}
+
+function poll(force) {
+  if (!student() || S.busy || (!force && (document.hidden || !hourOk())) || navigator.onLine === false) { if (force && !student()) note('not a student account'); return; }
+  if (S.sqlMissing && !force) return;
+  S.busy = true; S.last = Date.now(); S.gap = 22000 + Math.random() * 8000;
+  var p = prof();
+  Promise.resolve(sb.rpc('live_class_now', { p_courses: courses(), p_level: p.level ? String(p.level) : null, p_program: p.program || null, p_uni: p.uni || null })).then(function (r) {
     S.busy = false;
-    if (r && r.error) { if (/could not find the function|schema cache|best candidate/i.test(String(r.error.message || ''))) S.sqlMissing = true; return; }
+    if (r && r.error) {
+      var m = String(r.error.message || '');
+      if (/could not find the function|schema cache|best candidate/i.test(m)) { S.sqlMissing = true; note('server not updated: run sql/38_live_pop_robust.sql'); }
+      else note('error: ' + m.slice(0, 80));
+      return;
+    }
+    S.sqlMissing = false;
     var row = (r && r.data && r.data[0]) || null;
     if (row) {
       S.offset = new Date(row.r_now).getTime() - Date.now();
@@ -48,11 +89,11 @@ function poll() {
         toast(row.r_course + ' is live. ' + (onHome() ? 'Mark now.' : 'Open Home to mark.'));
       }
       S.sid = row.r_sid;
-    }
+      note('found ' + row.r_course + (row.r_marked ? ' (you already marked)' : ''));
+    } else note('no live class for level ' + (p.level || '?') + ' / ' + courses().length + ' course(s)');
     S.row = row; paint();
-  }, function () { S.busy = false; });
+  }, function (e) { S.busy = false; note('no answer from server'); });
 }
-function schedule() { clearTimeout(S.timer); S.timer = setTimeout(function () { poll(); schedule(); }, 35000 + Math.random() * 20000); }
 
 function cardHtml(row) {
   return '<div class="flex justify-between items-baseline"><b class="text-base" style="color:#fff">' + E(row.r_course) + ' is live now</b>' +
@@ -92,14 +133,20 @@ function tick() {
   } catch (e) {}
 }
 function ensure() {
-  // the lecturer may have issued a new code: look again every 12 s while a class we know about looks over
-  if (S.row && !S.seen[S.row.r_sid] && dead(S.row) && Date.now() - S.last > 12000) poll();
-  if (student() && onHome() && S.row && !dead(S.row)) paint(); else { var el = document.getElementById('as-livepop'); if (el && !onHome() && el.parentNode) el.parentNode.removeChild(el); } }
+  var since = Date.now() - S.last;
+  if (student() && !document.hidden) {
+    if (S.row && !S.seen[S.row.r_sid] && dead(S.row) && since > 12000) poll();        // a new code may have been issued
+    else if (since > (onHome() ? S.gap : 50000)) poll();                               // regular look: Home about every 25 s
+  }
+  if (student() && onHome() && S.row && !dead(S.row)) paint();
+  else { var el = document.getElementById('as-livepop'); if (el && !onHome() && el.parentNode) el.parentNode.removeChild(el); }
+  paintDebug();
+}
 var T = null; function soon() { clearTimeout(T); T = setTimeout(ensure, 120); }
 try { new MutationObserver(soon).observe(document.getElementById('main') || document.body, { childList: true, subtree: true }); } catch (e) {}
-setInterval(tick, 1000); setInterval(ensure, 1500);
-W.addEventListener('online', function () { setTimeout(poll, 400); });
-document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(poll, 300); });
-setTimeout(poll, 1500); schedule();
-W.__asLive = { poll: poll, row: function () { return S.row; } };
+setInterval(tick, 1000); setInterval(ensure, 1500); setInterval(syncBasics, 20000);
+W.addEventListener('online', function () { setTimeout(function () { poll(); syncBasics(); }, 400); });
+document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(function () { poll(); syncBasics(); }, 300); });
+setTimeout(function () { poll(); syncBasics(); }, 1500);
+W.__asLive = { poll: function () { return poll(true); }, row: function () { return S.row; }, sync: syncBasics };
 })();
