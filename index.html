@@ -14,7 +14,7 @@
 <script>
 // On-screen error banner (debug aid)
 (function(){
-  var dbg=function(m){if(!/[?&]debug=1/.test(location.search)&&location.hostname!=='localhost')return;if(document.getElementById('dbg'))return;var d=document.createElement('pre');d.id='dbg';d.style.cssText='position:fixed;z-index:99999;top:0;left:0;right:0;background:#7f1d1d;color:#fff;font:12px monospace;padding:10px;white-space:pre-wrap;margin:0';d.textContent='ERROR: '+m;document.documentElement.appendChild(d);};
+  var dbg=function(m){if(navigator.onLine===false)return;if(!/[?&]debug=1/.test(location.search)&&location.hostname!=='localhost')return;if(document.getElementById('dbg'))return;var d=document.createElement('pre');d.id='dbg';d.style.cssText='position:fixed;z-index:99999;top:0;left:0;right:0;background:#7f1d1d;color:#fff;font:12px monospace;padding:10px;white-space:pre-wrap;margin:0';d.textContent='ERROR: '+m;document.documentElement.appendChild(d);};
   window.addEventListener('error',function(e){dbg(e.message+' (line '+e.lineno+')');});
   window.addEventListener('unhandledrejection',function(e){dbg(String((e.reason&&e.reason.message)||e.reason));});
 })();
@@ -329,7 +329,7 @@ async function doLogin(){
   sb.from('profiles').update({last_seen:new Date().toISOString()}).eq('id',data.user.id).then(()=>{});
   boot(data.user);
 }
-async function logout(){await syncNow();await sb.auth.signOut();location.reload();}
+async function logout(){window.__asLoggingOut=1;await syncNow();await sb.auth.signOut();location.reload();}
 
 function authUI(mode,msg){
   hideSplash();
@@ -454,7 +454,7 @@ async function boot(user){
   try{
     uid=user.id;email=user.email;
     const{data:p}=await sb.from('profiles').select('role').eq('id',uid).maybeSingle();
-    const role=p?.role||'student';
+    const role=p?.role||(DB.users[email]&&DB.users[email].role)||'student';
     if(LEC_LINK&&role!=='lecturer')return pinGate(user);
     U=DB.users[email]||(DB.users[email]=newUser(user.user_metadata?.name||email,role));
     cloudReady=false;
@@ -3195,7 +3195,7 @@ start=function(){_start63();setTimeout(function(){homeExtras();acadExtras();},25
 </script>
 
   
-<script src="err-catch.js?v=2709"></script>
+<script src="err-catch.js?v=39"></script>
   <script src="splash.js?v=2708"></script>
 <script src="guard.js?v=2708"></script>
 <script src="core.js?v=2708"></script>
@@ -3260,7 +3260,7 @@ start=function(){_start63();setTimeout(function(){homeExtras();acadExtras();},25
 <script src="announce.js?v=2708"></script>
 <script src="smooth.js?v=2708"></script>
 <script src="login-harden.js?v=33f"></script>
-<script src="session-keep.js?v=2"></script><script src="native-boot.js?v=2710"></script>
+<script src="session-keep.js?v=2"></script><script src="offline-boot.js?v=39"></script><script src="native-boot.js?v=2710"></script>
 <script src="pinfix.js?v=2708"></script><script src="helpfix.js?v=2708"></script><script src="uxfix.js?v=2708"></script><script src="replist.js?v=2708"></script><script src="matricguard.js?v=2708"></script><script src="reissuegate.js?v=37"></script><script src="reptime.js?v=2"></script><script src="repdesk2.js?v=1"></script><script src="studystart.js?v=2708"></script><script src="leccourse.js?v=2709"></script><script src="coursefeed.js?v=2708"></script><script src="studyhub2.js?v=9"></script>
 <script src="studyhub3.js?v=3400"></script>
 <script src="studyengine.js?v=3300"></script>
@@ -3275,7 +3275,7 @@ start=function(){_start63();setTimeout(function(){homeExtras();acadExtras();},25
 <script src="teach-persist.js?v=1"></script>
 <script src="lecstart.js?v=37"></script>
 <script src="feedback.js?v=33f"></script>
-<script src="level-help.js?v=36"></script><script src="home-v36.js?v=36"></script>
-<script src="livepop.js?v=38"></script>
+<script src="level-help.js?v=36"></script><script src="home-v36.js?v=39"></script>
+<script src="livepop.js?v=39"></script>
 </html>
 
