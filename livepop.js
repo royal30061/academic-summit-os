@@ -1,16 +1,16 @@
-/* Academic Summit - livepop.js v3: when a lecturer starts a class for the student's level, the Mark card pops up on Home by itself.
+/* Academic Summit - livepop.js v4: when a lecturer starts a class for the student's level, the Mark card pops up on Home by itself.
    - The phone tells the server its level, department, university and courses (live_class_now), so it no longer depends on profile data
      the app could never save. The code is never sent to the phone.
    - While Home is open it looks every 22-30 seconds (every ~50 s on other screens), and at once when the app comes back to the front.
    - The card counts down on the SERVER clock; after the code runs out it keeps a 60-second late check-in window, and it looks again
      every 12 seconds so a new code from the lecturer brings the card back by itself.
    - Also saves university, department (and a student's level) to the server once per change (set_my_profile_basics).
-   - Add ?debug=1 to the address to see a one-line status under the Mark button ("last check, found / none / error").
+   - Add ?livedebug=1 to the address (only that visit) to see a status line; ordinary users never see it.
    Undo = drop the script tag. */
 (function () {
 'use strict';
 var W = window;
-if (W.__asLivePop) return; W.__asLivePop = '3';
+if (W.__asLivePop) return; W.__asLivePop = '4';
 var GRACE = 60000;
 function E(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function toast(m, t) { try { showToast(m, t); } catch (e) {} }
@@ -26,7 +26,7 @@ function courses() {
 function attCount() { try { return (U.attendance || []).length; } catch (e) { return 0; } }
 function stamp(ms) { try { return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); } catch (e) { return ''; } }
 function fmt(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
-function debugOn() { try { return /[?&]debug=1/.test(location.search) || localStorage.getItem('as_debug') === '1'; } catch (e) { return false; } }
+function debugOn() { try { return /[?&]livedebug=1/.test(location.search); } catch (e) { return false; } }
 
 var S = { row: null, sid: null, offset: 0, busy: false, seen: {}, sqlMissing: false, n0: 0, last: 0, gap: 25000, note: '' };
 function nowC() { return Date.now() + S.offset; }
